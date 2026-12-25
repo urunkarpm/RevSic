@@ -9,6 +9,13 @@ data class AudioMetadata(
     val channels: Int,
 )
 
+data class EnergyWindow(
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val levelDbfs: Double,
+    val relativeDb: Double,
+)
+
 data class AnalysisResult(
     val filename: String,
     val audio: AudioMetadata,
@@ -18,6 +25,7 @@ data class AnalysisResult(
     val estimatedKeyConfidence: Double?,
     val spectralCentroidMeanHz: Double?,
     val rmsDbfs: Double?,
+    val energyTimeline: List<EnergyWindow>,
 ) {
     companion object {
         fun fromJson(json: JSONObject): AnalysisResult {
@@ -48,6 +56,19 @@ data class AnalysisResult(
                 ?.optDouble("rms_dbfs", Double.NaN)
                 ?.takeIf { it.isFinite() }
             val beats = json.optJSONArray("beat_times_seconds")?.length() ?: 0
+            val energyTimeline = buildList {
+                val windows = json.optJSONArray("energy_timeline") ?: JSONArray()
+                for (index in 0 until windows.length()) {
+                    val window = windows.optJSONObject(index) ?: continue
+                    val start = window.optDouble("start_seconds", Double.NaN)
+                    val end = window.optDouble("end_seconds", Double.NaN)
+                    val level = window.optDouble("level_dbfs", Double.NaN)
+                    val relative = window.optDouble("relative_db", Double.NaN)
+                    if (start.isFinite() && end.isFinite() && end > start &&
+                        level.isFinite() && relative.isFinite()
+                    ) add(EnergyWindow(start, end, level, relative))
+                }
+            }
 
             return AnalysisResult(
                 filename = json.optString("filename", "Audio track"),
@@ -58,6 +79,7 @@ data class AnalysisResult(
                 estimatedKeyConfidence = keyConfidence,
                 spectralCentroidMeanHz = centroid,
                 rmsDbfs = rms,
+                energyTimeline = energyTimeline,
             )
         }
     }
