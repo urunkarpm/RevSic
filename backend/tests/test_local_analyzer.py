@@ -1,12 +1,10 @@
 from __future__ import annotations
+
 import array
 import json
 import math
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "android/app/src/main/python"))
-from revsic_local.analyzer import analyze_pcm, _estimate_key  # noqa: E402
+from revsic_local.analyzer import _estimate_key, analyze_pcm
 
 
 def _write_tone(path, frequency=440.0, sample_rate=22050, duration=3.0, channels=1):
@@ -25,7 +23,7 @@ def test_analyzes_pcm_metadata_and_loudness(tmp_path):
     assert result["audio"]["duration_seconds"] == 3.0
     assert result["audio"]["channels"] == 2
     assert -12.0 < result["loudness"]["rms_dbfs"] < -8.0
-    assert result["spectral"]["centroid_mean_hz"] is not None
+    assert 400.0 < result["spectral"]["centroid_mean_hz"] < 480.0
 
 
 def test_silence_has_inconclusive_key():
