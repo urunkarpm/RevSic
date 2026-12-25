@@ -1,7 +1,6 @@
 package com.revsic.app
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -27,7 +26,7 @@ internal object RevSicColors {
     val error = Color(0xFFFF8A80)
 }
 
-private val CarbonPulseDark = darkColorScheme(
+private val CarbonPulseDark = lightColorScheme(
     primary = RevSicColors.chartreuse,
     onPrimary = RevSicColors.carbon,
     primaryContainer = Color(0xFFE5EDCB),
