@@ -226,8 +226,12 @@ data class AnalysisResult(
                     val detail = item.optString("detail").takeIf { it.isNotBlank() } ?: continue
                     val confidence = item.optDouble("confidence", Double.NaN)
                     if (!confidence.isFinite() || confidence !in 0.0..1.0) continue
-                    val start = item.optDouble("start_seconds", Double.NaN).takeIf { it.isFinite() && it >= 0.0 && it <= duration }
-                    val end = item.optDouble("end_seconds", Double.NaN).takeIf { it.isFinite() && it >= 0.0 && it <= duration }
+                    val rawStart = item.optDouble("start_seconds", Double.NaN)
+                    val rawEnd = item.optDouble("end_seconds", Double.NaN)
+                    val hasValidRange = rawStart.isFinite() && rawEnd.isFinite() &&
+                        rawStart >= 0.0 && rawStart < rawEnd && rawEnd <= duration
+                    val start = rawStart.takeIf { hasValidRange }
+                    val end = rawEnd.takeIf { hasValidRange }
                     add(ListeningInsight(category, title, detail, confidence, start, end))
                 }
             }.take(6)
