@@ -162,8 +162,11 @@ private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
                     ) { Text("Cancel analysis") }
                 }
                 AnalysisJobStatus.COMPLETED -> {
-                    job.result?.let(::AnalysisResults)
-                        ?: Text("The server completed this job without a readable result.")
+                    if (job.result != null) {
+                        AnalysisResults(job.result)
+                    } else {
+                        Text("The server completed this job without a readable result.")
+                    }
                 }
                 AnalysisJobStatus.FAILED -> {
                     Text(job.error ?: "Analysis failed. Please try again.", color = MaterialTheme.colorScheme.error)
