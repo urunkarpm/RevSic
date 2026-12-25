@@ -1,7 +1,6 @@
-"""Human-readable listening clues derived from measured audio features.
+"""Conservative listening observations derived from mixed-audio measurements.
 
-These are conservative rule-based interpretations of the mixed signal, not
-instrument recognition or genre classification.
+No instrument, genre, section or production-technique recognition is claimed.
 """
 from __future__ import annotations
 
@@ -9,59 +8,75 @@ import math
 from statistics import mean
 
 
-def _insight(category, title, detail, confidence, start=None, end=None):
+def _number(value):
+    return isinstance(value, (int, float)) and math.isfinite(value)
+
+
+def _insight(category, title, detail, evidence, start=None, end=None):
     item = {
         "category": category,
         "title": title,
         "detail": detail,
-        "confidence": round(max(0.0, min(1.0, confidence)), 2),
+        # A heuristic evidence-strength indicator, not a calibrated probability.
+        "confidence": round(max(0.0, min(1.0, evidence)), 2),
     }
-    if start is not None:
+    if _number(start) and _number(end) and 0.0 <= start < end:
         item["start_seconds"] = round(start, 2)
-    if end is not None:
         item["end_seconds"] = round(end, 2)
     return item
 
 
 def build_music_insights(energy_timeline, sound_profile_timeline, centroid_hz,
                          tempo_bpm, tempo_confidence):
-    """Turn measured dynamics and spectral balance into concise listening clues."""
+    """Translate robust, measured features into a small set of listening clues."""
     insights = []
-    energy = [point for point in energy_timeline
-              if math.isfinite(point.get("relative_db", float("nan")))]
-    profiles = [point for point in sound_profile_timeline
-                if all(math.isfinite(point.get(key, float("nan"))) for key in
-                       ("bass_share", "body_share", "presence_share", "air_share",
-                        "rhythmic_activity"))]
+    energy = [
+        point for point in energy_timeline
+        if isinstance(point, dict) and _number(point.get("relative_db"))
+        and _number(point.get("start_seconds")) and _number(point.get("end_seconds"))
+        and 0.0 <= point["start_seconds"] < point["end_seconds"]
+    ]
+    profiles = [
+        point for point in sound_profile_timeline
+        if isinstance(point, dict)
+        and all(_number(point.get(key)) and 0.0 <= point[key] <= 1.0 for key in
+                ("bass_share", "body_share", "presence_share", "air_share",
+                 "rhythmic_activity"))
+        and _number(point.get("start_seconds")) and _number(point.get("end_seconds"))
+        and 0.0 <= point["start_seconds"] < point["end_seconds"]
+    ]
 
-    if len(energy) >= 3:
-        third = max(1, len(energy) // 3)
-        early = mean(point["relative_db"] for point in energy[:third])
-        late = mean(point["relative_db"] for point in energy[-third:])
+    # A whole-track direction needs enough windows to avoid over-reading a
+    # short intro/outro or a single loud event as an arrangement-wide build.
+    if len(energy) >= 6:
+        third = max(2, len(energy) // 3)
+        early_points, late_points = energy[:third], energy[-third:]
+        early = mean(point["relative_db"] for point in early_points)
+        late = mean(point["relative_db"] for point in late_points)
         change = late - early
         if change >= 3.0:
             insights.append(_insight(
-                "Dynamics", "The track builds as it goes",
-                f"The final stretch averages {change:.1f} dB higher than the opening. Listen for layers or intensity accumulating.",
-                min(0.95, 0.58 + change / 20),
-                energy[-third]["start_seconds"], energy[-1]["end_seconds"]))
+                "Dynamics", "The measured level rises toward the end",
+                f"The closing third averages {change:.1f} dB above the opening third. This describes level change in the mix; it cannot tell whether new instruments or layers enter.",
+                min(0.82, 0.52 + change / 35),
+                late_points[0]["start_seconds"], late_points[-1]["end_seconds"]))
         elif change <= -3.0:
             insights.append(_insight(
-                "Dynamics", "The track eases off toward the end",
-                f"The final stretch averages {abs(change):.1f} dB lower than the opening. The arrangement may be pulling back rather than pushing to a louder finish.",
-                min(0.95, 0.58 + abs(change) / 20),
-                energy[-third]["start_seconds"], energy[-1]["end_seconds"]))
+                "Dynamics", "The measured level falls toward the end",
+                f"The closing third averages {abs(change):.1f} dB below the opening third. This describes level change in the mix; it does not identify an outro or breakdown.",
+                min(0.82, 0.52 + abs(change) / 35),
+                late_points[0]["start_seconds"], late_points[-1]["end_seconds"]))
 
         levels = sorted(point["relative_db"] for point in energy)
-        spread = levels[min(len(levels) - 1, int(0.9 * (len(levels) - 1)))] - levels[int(0.1 * (len(levels) - 1))]
-        if spread >= 7.0:
-            peak = max(energy, key=lambda point: point["relative_db"])
-            trough = min(energy, key=lambda point: point["relative_db"])
-            insights.append(_insight(
-                "Dynamics", "There is a strong contrast in intensity",
-                f"The loudest passages sit about {spread:.1f} dB above quieter passages. That contrast can make transitions and returns feel more dramatic.",
-                min(0.94, 0.55 + spread / 25),
-                trough["start_seconds"], peak["end_seconds"]))
+        if len(levels) >= 6:
+            low = levels[int(0.1 * (len(levels) - 1))]
+            high = levels[int(0.9 * (len(levels) - 1))]
+            spread = high - low
+            if spread >= 7.0:
+                insights.append(_insight(
+                    "Dynamics", "The track has a wide loud-to-quiet range",
+                    f"Typical loud windows are about {spread:.1f} dB above quieter windows. That measured contrast can make changes in intensity more noticeable.",
+                    min(0.84, 0.52 + spread / 35)))
 
     if profiles:
         bass = mean(point["bass_share"] for point in profiles)
@@ -70,62 +85,62 @@ def build_music_insights(energy_timeline, sound_profile_timeline, centroid_hz,
         activity = mean(point["rhythmic_activity"] for point in profiles)
         if bass >= 0.42:
             insights.append(_insight(
-                "Tonal balance", "The low end carries much of the mix",
-                "A large share of measured spectral power sits below 160 Hz. This suggests a weighty foundation, but does not prove a separate bass or kick source.",
-                min(0.92, 0.55 + (bass - 0.42) * 1.5)))
+                "Tonal balance", "A lot of the mix's energy sits in the low end",
+                f"About {bass * 100:.0f}% of sampled spectral power is below 160 Hz. This is a frequency balance observation, not proof of a bass guitar or kick drum.",
+                min(0.82, 0.52 + (bass - 0.42) * 1.2)))
         elif upper >= 0.48:
             insights.append(_insight(
-                "Tonal balance", "The mix leans toward upper detail",
-                "Presence and air bands account for a large share of measured spectral power, giving the mix a more upper-frequency-weighted profile.",
-                min(0.9, 0.55 + (upper - 0.48) * 1.2)))
+                "Tonal balance", "The mix has more energy in its upper bands",
+                f"About {upper * 100:.0f}% of sampled spectral power is between 1–8 kHz. This can indicate a detailed or bright-leaning spectrum, but is not a subjective mix-quality score.",
+                min(0.8, 0.52 + (upper - 0.48) * 1.1)))
         elif body >= 0.42:
             insights.append(_insight(
-                "Tonal balance", "The midrange is the centre of gravity",
-                "The 160 Hz–1 kHz region carries a large share of the measured energy, so the body of the mix is especially prominent.",
-                min(0.9, 0.55 + (body - 0.42) * 1.3)))
+                "Tonal balance", "The midrange carries much of the mix",
+                f"About {body * 100:.0f}% of sampled spectral power is between 160 Hz and 1 kHz. This describes frequency balance, not vocal or instrument presence.",
+                min(0.8, 0.52 + (body - 0.42) * 1.1)))
 
         if activity >= 0.16:
             insights.append(_insight(
-                "Rhythmic activity", "Frequent energy attacks keep the track active",
-                "The short-time level contains frequent sharp rises. This often corresponds to busy rhythmic or percussive activity, though the mix is not separated into drum stems.",
-                min(0.88, 0.52 + activity)))
+                "Transient activity", "The level has frequent sharp upward changes",
+                f"About {activity * 100:.0f}% of sampled short-time envelope rises cross the local activity threshold. Percussion may contribute, but the mixed signal cannot isolate its source.",
+                min(0.78, 0.5 + activity)))
         elif activity <= 0.035:
             insights.append(_insight(
-                "Rhythmic activity", "The measured surface is relatively smooth",
-                "There are few strong short-time energy rises. The track may feel more sustained or spacious than a densely accented arrangement.",
-                0.62))
+                "Transient activity", "The measured level changes are comparatively smooth",
+                f"Only about {activity * 100:.1f}% of sampled rises cross the local activity threshold. Sustained sounds may dominate these windows; this is not a rhythm-density measurement.",
+                0.58))
 
-        if len(profiles) >= 4:
-            first = profiles[:max(1, len(profiles) // 3)]
-            last = profiles[-max(1, len(profiles) // 3):]
+        if len(profiles) >= 6:
+            third = max(2, len(profiles) // 3)
+            first, last = profiles[:third], profiles[-third:]
             first_bass = mean(point["bass_share"] for point in first)
             last_bass = mean(point["bass_share"] for point in last)
             delta = last_bass - first_bass
             if abs(delta) >= 0.12:
-                direction = "more low-end-heavy" if delta > 0 else "less low-end-heavy"
+                direction = "increases" if delta > 0 else "decreases"
                 insights.append(_insight(
-                    "Arrangement", f"The tonal balance shifts {direction}",
-                    "The low-frequency share changes noticeably between the opening and closing thirds. Listen for a change in bass weight or the way the arrangement fills out.",
-                    min(0.88, 0.55 + abs(delta)),
+                    "Tonal movement", f"The low-frequency share {direction} over the track",
+                    f"The closing third differs from the opening third by {abs(delta) * 100:.0f} percentage points in low-frequency share. Listen for a change in weight; the measurement cannot identify which source caused it.",
+                    min(0.78, 0.52 + abs(delta) * 0.8),
                     last[0]["start_seconds"], last[-1]["end_seconds"]))
 
-    if centroid_hz is not None and math.isfinite(centroid_hz):
-        if centroid_hz >= 3200:
-            insights.append(_insight(
-                "Brightness", "The overall spectral centre is bright",
-                f"The average spectral centroid is about {centroid_hz:.0f} Hz. This indicates relatively strong high-frequency content, not necessarily a bright mix in every listening context.",
-                0.62))
-        elif centroid_hz <= 1300:
-            insights.append(_insight(
-                "Brightness", "The overall spectral centre is dark or warm",
-                f"The average spectral centroid is about {centroid_hz:.0f} Hz, indicating that more spectral weight sits lower rather than in the high frequencies.",
-                0.62))
+    if _number(centroid_hz) and centroid_hz >= 3200:
+        insights.append(_insight(
+            "Spectral balance", "The average spectral centroid is relatively high",
+            f"The measured average is {centroid_hz:.0f} Hz. This is a spectral brightness proxy, not a direct judgement of how bright the recording sounds.",
+            0.58))
+    elif _number(centroid_hz) and centroid_hz <= 1300:
+        insights.append(_insight(
+            "Spectral balance", "The average spectral centroid is relatively low",
+            f"The measured average is {centroid_hz:.0f} Hz. This indicates lower spectral weighting, not a definitive warm or dark mix judgement.",
+            0.58))
 
-    if tempo_bpm is not None and (tempo_confidence or 0.0) >= 0.25:
+    if (_number(tempo_bpm) and 30.0 <= tempo_bpm <= 300.0
+            and _number(tempo_confidence) and tempo_confidence >= 0.25):
         feel = "fast-moving" if tempo_bpm >= 125 else "unhurried" if tempo_bpm < 90 else "mid-tempo"
         insights.append(_insight(
-            "Pulse", f"The measured pulse is {feel}",
-            f"RevSic found a {tempo_bpm:.0f} BPM pulse with a confidence score of {tempo_confidence:.2f}. Half-time or double-time interpretations may still be musically valid.",
-            min(0.9, 0.5 + (tempo_confidence or 0.0) * 0.4)))
+            "Pulse", f"The strongest pulse estimate is {feel}",
+            f"RevSic estimates {tempo_bpm:.0f} BPM. Half-time and double-time readings can both fit the same groove, so compare the alternatives before treating this as the definitive beat.",
+            min(0.78, 0.5 + tempo_confidence * 0.25)))
 
     return insights[:6]
