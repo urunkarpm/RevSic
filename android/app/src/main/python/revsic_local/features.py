@@ -103,7 +103,12 @@ def estimate_tempo_candidates(
     candidates = [{"bpm": round(60.0 * envelope_hz / lag, 2), "score": round(score, 4)}
                   for score, lag in selected]
     best_score, best_lag = selected[0]
-    if best_score < 0.1:
+    octave_ambiguous = any(
+        abs(score - best_score) <= 0.02 and
+        abs(max(lag, best_lag) / min(lag, best_lag) - 2.0) <= 0.04
+        for score, lag in selected[1:]
+    )
+    if best_score < 0.1 or octave_ambiguous:
         return {"tempo_bpm": None, "confidence": round(best_score, 4),
                 "candidates": candidates, "beat_times_seconds": []}
 
