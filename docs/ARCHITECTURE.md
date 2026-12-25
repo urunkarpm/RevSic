@@ -32,9 +32,9 @@ Chaquopy bundles Python 3.11 for arm64-v8a phones and x86_64 emulators. The embe
 
 ## Local persistence and lifecycle
 
-The first local slice stores the latest 100 completed results in app-private JSON. Temporary PCM is deleted after every attempt. History survives process restarts but is removed when app data is cleared or the app is uninstalled.
+The latest 100 jobs are stored in app-private JSON, including queued/running/terminal status and stage. WorkManager schedules each analysis as unique work and runs it as a foreground worker with an ongoing notification. Android WorkManager persists its scheduling state and can reschedule interrupted work after process death or reboot. The UI reloads job history and reconnects to the first queued/running job on launch. Cancellation cancels the unique work and persists a cancelled state.
 
-Analysis currently runs on an IO dispatcher. Process death during analysis can interrupt the job. WorkManager-based durable execution, truthful stage reporting, cancellation and restart recovery are required before the local lifecycle is considered complete.
+The UI reports actual coarse stages (queued, decoding, analysing, completed); it deliberately does not show a percentage because the current decoder and DSP do not expose reliable fractional progress. Temporary PCM is removed in a finally block, with a 24-hour stale-file cleanup as a safety net. History is removed when app data is cleared or the app is uninstalled. Physical-device testing is still required for URI grant persistence, OEM background restrictions and long-running foreground-worker behaviour.
 
 ## Optional cloud path
 
