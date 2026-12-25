@@ -133,7 +133,7 @@ def test_analysis_worker_records_safe_failure(tmp_path) -> None:
     def failing_analyser(path: str, filename: str) -> dict:
         raise ValueError("Unsupported or corrupt audio data.")
 
-    asyncio.run(process_next_job(store))
+    asyncio.run(process_next_job(store, failing_analyser))
     failed = store.get_job(job["job_id"])
     assert failed is not None
     assert failed["status"] == "failed"
