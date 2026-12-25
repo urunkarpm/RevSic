@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
 import com.revsic.app.data.AnalysisResult
 import com.revsic.app.data.EnergyWindow
+import com.revsic.app.data.ListeningInsight
 import com.revsic.app.data.SoundProfileWindow
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -125,6 +126,7 @@ private fun OverviewSection(
                 QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz", Modifier.weight(1f))
             }
         }
+        ListeningInsightsCard(result.listeningInsights)
         SoundBalanceCard(result.soundProfileTimeline)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Start with these moments", style = MaterialTheme.typography.titleMedium)
@@ -149,6 +151,53 @@ private fun OverviewSection(
                 note = "Mix estimate",
                 modifier = Modifier.weight(1f),
             )
+        }
+    }
+}
+
+@Composable
+private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
+        if (insights.isEmpty()) {
+            DashboardCard {
+                Text(
+                    "There isn't enough clear signal evidence to make additional listening observations for this track.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        } else {
+            insights.forEach { insight ->
+                DashboardCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                insight.category.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            val time = if (insight.startSeconds != null && insight.endSeconds != null) {
+                                "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}"
+                            } else null
+                            if (time != null) {
+                                Text(time, style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary)
+                            }
+                        }
+                        Text(insight.title, style = MaterialTheme.typography.titleSmall)
+                        Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "Signal confidence · ${(insight.confidence * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
