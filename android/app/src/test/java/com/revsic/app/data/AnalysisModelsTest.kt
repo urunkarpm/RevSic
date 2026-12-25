@@ -62,6 +62,9 @@ class AnalysisModelsTest {
         assertEquals(-6.0, job.result?.energyTimeline?.get(1)?.relativeDb)
         assertEquals(1, job.result?.soundProfileTimeline?.size)
         assertEquals(0.4, job.result?.soundProfileTimeline?.first()?.bassShare)
+        assertEquals(1, job.result?.harmonicFingerprintTimeline?.size)
+        assertEquals(12, job.result?.harmonicFingerprintTimeline?.first()?.chroma?.size)
+        assertEquals(1.0, job.result?.harmonicFingerprintTimeline?.first()?.chroma?.first())
     }
 
     @Test
@@ -111,6 +114,7 @@ class AnalysisModelsTest {
         assertEquals(0.75, exported.getJSONArray("beat_times_seconds").getDouble(1), 0.0001)
         assertEquals("revsic_on_device", exported.getString("analysis_source"))
         assertEquals(false, exported.has("audio_data"))
+        assertEquals(0, exported.getJSONArray("harmonic_fingerprint_timeline").length())
     }
 
     @Test
