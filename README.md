@@ -29,7 +29,7 @@ The Android app decodes audio using the device's media codecs, writes temporary 
 
 The local DSP path is a first implementation and is not numerically equivalent to the server's librosa analysis. Tempo, beats and key are estimates from the mixed master, not a reconstruction of the original DAW session. Actual WAV, MP3, FLAC, M4A and OGG decoding depends on codecs available on the Android device.
 
-The first local slice runs on an IO dispatcher and asks the user to keep the app open. WorkManager-based durable background execution, cancellation, process-death recovery, deeper groove/section analysis and cloud opt-in remain planned.
+Local analysis is scheduled as a unique WorkManager job and runs in a foreground worker with an ongoing notification, so users can leave the app while it processes. Job state and stages are persisted in app-private history; WorkManager is responsible for rescheduling work after process death or reboot. Cancellation stops the unique work and marks the job cancelled. The UI reconnects to queued/running jobs when reopened. Progress is stage-based (queued, decoding, analysing, complete), not a fabricated percentage. Physical-device validation is still required, including behaviour when a document provider does not grant persistable URI access.
 
 ## Optional cloud backend
 
