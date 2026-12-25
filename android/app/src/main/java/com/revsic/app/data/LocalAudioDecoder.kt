@@ -17,8 +17,8 @@ import java.nio.ByteOrder
 
 internal data class DecodedAudio(val sampleRateHz: Int, val channels: Int, val durationSeconds: Double)
 
-internal class LocalAudioDecoder(private val resolver: ContentResolver) {
-    suspend fun decode(uri: Uri, destination: File): DecodedAudio {
+internal class LocalAudioDecoder(private val resolver: ContentResolver) : LocalAudioDecoderPort {
+    override suspend fun decode(uri: Uri, destination: File): DecodedAudio {
         val descriptor = try {
             resolver.openFileDescriptor(uri, "r")
                 ?: throw IllegalArgumentException("RevSic could not open this audio file. Select it again.")
