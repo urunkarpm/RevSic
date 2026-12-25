@@ -59,7 +59,6 @@ def analyze_audio(audio_bytes: bytes, filename: str) -> dict:
 
     chroma = librosa.feature.chroma_stft(y=mono, sr=sample_rate)
     centroid = librosa.feature.spectral_centroid(y=mono, sr=sample_rate)[0]
-    rms = librosa.feature.rms(y=mono)[0]
     rms_mean = float(np.sqrt(np.mean(np.square(mono), dtype=np.float64)))
 
     return {
