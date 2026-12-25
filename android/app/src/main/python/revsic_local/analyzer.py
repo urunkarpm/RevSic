@@ -6,7 +6,7 @@ import math
 import sys
 from pathlib import Path
 
-from .features import build_energy_timeline
+from .features import build_energy_timeline, estimate_tempo_candidates
 
 PITCH_NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
@@ -149,32 +149,8 @@ def _envelope_and_rms(path, sample_rate, channels):
 
 
 def _tempo(envelope):
-    if len(envelope) < 300:
-        return None, []
-    onset = [max(0.0, envelope[i] - envelope[i - 1]) for i in range(1, len(envelope))]
-    mean = sum(onset) / len(onset)
-    onset = [value - mean for value in onset]
-    scores = []
-    for lag in range(30, 101):
-        overlap = len(onset) - lag
-        if overlap > 0:
-            scores.append((sum(onset[i] * onset[i + lag] for i in range(overlap)) / overlap, lag))
-    scores.sort(reverse=True)
-    if not scores or scores[0][0] <= 1e-7:
-        return None, []
-    best, lag = scores[0]
-    second = scores[1][0] if len(scores) > 1 else 0.0
-    if (best - second) / max(abs(best), 1e-9) < 0.015:
-        return None, []
-    bpm = 6000.0 / lag
-    if not 60 <= bpm <= 200:
-        return None, []
-    cursor = max(range(min(lag, len(envelope))), key=lambda i: envelope[i])
-    beats = []
-    while cursor < len(envelope) and len(beats) < 1000:
-        beats.append(round(cursor / 100.0, 3))
-        cursor += lag
-    return round(bpm, 2), beats
+    estimate = estimate_tempo_candidates(envelope)
+    return estimate["tempo_bpm"], estimate["beat_times_seconds"], estimate
 
 
 def analyze_pcm(path, sample_rate, channels, filename):
@@ -187,12 +163,14 @@ def analyze_pcm(path, sample_rate, channels, filename):
         raise ValueError("Choose an audio track between 1 second and 15 minutes long.")
     envelope, rms, decoded_frames = _envelope_and_rms(pcm, sample_rate, channels)
     duration = decoded_frames / sample_rate
-    tempo, beats = _tempo(envelope)
+    tempo, beats, tempo_analysis = _tempo(envelope)
     centroid, key = _spectral_features(pcm, sample_rate, channels, decoded_frames)
     result = {
         "filename": Path(filename).name,
         "audio": {"duration_seconds": round(duration, 3), "sample_rate_hz": sample_rate, "channels": channels},
         "tempo_bpm": tempo,
+        "tempo_confidence": tempo_analysis["confidence"],
+        "tempo_candidates": tempo_analysis["candidates"],
         "beat_times_seconds": beats,
         "energy_timeline": build_energy_timeline(envelope),
         "key_estimate": key,
