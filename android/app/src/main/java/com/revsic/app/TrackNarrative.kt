@@ -4,6 +4,8 @@ import com.revsic.app.data.EnergyWindow
 import com.revsic.app.data.SoundProfileWindow
 import kotlin.math.abs
 
+private const val MIN_STABLE_WINDOW_SECONDS = 3.5
+
 internal data class TrackMoment(
     val title: String,
     val startSeconds: Double,
@@ -31,11 +33,11 @@ internal fun buildTrackNarrative(
 ): TrackNarrative {
     val energy = energyWindows
         .filter { it.startSeconds.isFinite() && it.endSeconds.isFinite() &&
-            it.relativeDb.isFinite() && it.endSeconds > it.startSeconds }
+            it.relativeDb.isFinite() && it.endSeconds - it.startSeconds >= MIN_STABLE_WINDOW_SECONDS }
         .sortedBy { it.startSeconds }
     val sound = soundWindows
         .filter { it.startSeconds.isFinite() && it.endSeconds.isFinite() &&
-            it.endSeconds > it.startSeconds }
+            it.endSeconds - it.startSeconds >= MIN_STABLE_WINDOW_SECONDS }
         .sortedBy { it.startSeconds }
 
     if (energy.isEmpty() && sound.isEmpty()) {
