@@ -36,6 +36,6 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - Chaquopy embeds Python 3.11 for arm64-v8a devices and x86_64 emulators. The local DSP module uses only Python's standard library.
 - Local analysis calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates and a sampled-chroma key estimate.
 - The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
-- The first local vertical slice runs on an IO dispatcher but does not yet use WorkManager; process death can interrupt analysis. Durable background execution, reliable progress, cancellation and restart recovery remain required.
+- Local analysis is scheduled as unique WorkManager work and runs in a foreground worker with an ongoing notification. Work/job stages are persisted in app-private JSON; the UI reconnects to queued/running work on launch. Cancellation cancels unique work. Progress is stage-based only; never invent a percentage. Physical-device validation remains required for persistable document URI grants and OEM background restrictions.
 - Accepted extensions: WAV, MP3, FLAC, M4A and OGG, subject to device codec support.
 - The existing FastAPI/librosa backend and HTTP repository remain for a future opt-in cloud mode. Its local SQLite/filesystem worker is single-process only and is not a public multi-user service.
