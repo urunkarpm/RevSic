@@ -1,5 +1,6 @@
 import asyncio
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
@@ -28,7 +29,7 @@ async def health() -> HealthResponse:
 
 
 @app.post("/v1/analyze", tags=["analysis"])
-async def analyze(file: UploadFile = File(...)) -> dict:
+async def analyze(file: Annotated[UploadFile, File()]) -> dict:
     """Analyse a user-provided audio file and return measured features."""
     filename = Path(file.filename or "audio").name
     if Path(filename).suffix.lower() not in SUPPORTED_EXTENSIONS:
