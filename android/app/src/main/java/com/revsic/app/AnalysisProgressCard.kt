@@ -1,5 +1,8 @@
 package com.revsic.app
 
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -31,8 +34,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -56,15 +60,7 @@ internal fun AnalysisProgressCard(
     results: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val reducedMotion = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(
-                context.contentResolver,
-                Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f,
-            ) == 0f
-        }.getOrDefault(false)
-    }
+    val reducedMotion = rememberReducedMotion(context)
     val active = job.status == AnalysisJobStatus.QUEUED || job.status == AnalysisJobStatus.RUNNING
     val completed = job.status == AnalysisJobStatus.COMPLETED
     val failed = job.status == AnalysisJobStatus.FAILED
@@ -256,3 +252,30 @@ private fun rememberAnalysisPulse(enabled: Boolean): Float {
     )
     return alpha
 }
+
+@Composable
+private fun rememberReducedMotion(context: android.content.Context): Boolean {
+    val state = androidx.compose.runtime.remember(context) {
+        mutableStateOf(readReducedMotion(context))
+    }
+    DisposableEffect(context) {
+        val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) {
+                state.value = readReducedMotion(context)
+            }
+        }
+        val setting = Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE)
+        context.contentResolver.registerContentObserver(setting, false, observer)
+        onDispose { context.contentResolver.unregisterContentObserver(observer) }
+    }
+    return state.value
+}
+
+private fun readReducedMotion(context: android.content.Context): Boolean =
+    runCatching {
+        Settings.Global.getFloat(
+            context.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f,
+        ) == 0f
+    }.getOrDefault(false)
