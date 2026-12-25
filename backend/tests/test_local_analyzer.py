@@ -4,7 +4,7 @@ import array
 import json
 import math
 
-from revsic_local.analyzer import _estimate_key, analyze_pcm
+from revsic_local.analyzer import _estimate_key, _sound_profile_timeline, analyze_pcm
 
 
 def _write_tone(path, frequency=440.0, sample_rate=22050, duration=3.0, channels=1):
@@ -50,3 +50,30 @@ def test_rejects_audio_shorter_than_one_second(tmp_path):
         assert "between 1 second" in str(error)
     else:
         raise AssertionError("Expected short audio to be rejected")
+
+
+def test_sound_profile_reports_time_local_spectral_balance(tmp_path):
+    sample_rate = 22050
+    pcm = tmp_path / "changing-tone.pcm"
+    samples = array.array("h")
+    for index in range(sample_rate * 6):
+        frequency = 90.0 if index < sample_rate * 5 else 5000.0
+        value = int(12000 * math.sin(2 * math.pi * frequency * index / sample_rate))
+        samples.append(value)
+    pcm.write_bytes(samples.tobytes())
+    envelope = [0.2] * 600
+    profile = _sound_profile_timeline(pcm, sample_rate, 1, sample_rate * 6, envelope)
+    assert len(profile) == 2
+    assert profile[0]["bass_share"] > profile[1]["bass_share"]
+    assert profile[1]["air_share"] > profile[0]["air_share"]
+    assert all(0.0 <= item[key] <= 1.0 for item in profile for key in (
+        "bass_share", "body_share", "presence_share", "air_share", "rhythmic_activity"
+    ))
+
+
+def test_analysis_exports_sound_profile_timeline(tmp_path):
+    pcm = tmp_path / "profile.pcm"
+    _write_tone(pcm, frequency=110.0, duration=6.0)
+    result = json.loads(analyze_pcm(str(pcm), 22050, 1, "profile.wav"))
+    assert len(result["sound_profile_timeline"]) == 2
+    assert result["sound_profile_timeline"][0]["bass_share"] > 0.0
