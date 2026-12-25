@@ -95,7 +95,6 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
     override suspend fun list(): List<AnalysisJob> = withContext(Dispatchers.IO) {
         val completed = load()
         val active = workManager.getWorkInfosByTagFlow(LocalAudioAnalysisWorker.TAG).first()
-            .filterNot { it.state.isFinished && it.state != WorkInfo.State.SUCCEEDED }
             .mapNotNull { info -> runCatching { mapWorkInfo(info) }.getOrNull() }
         (active + completed).distinctBy { it.id }.sortedByDescending { it.updatedAt }
     }
@@ -135,7 +134,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         val stage = info.progress.getString(LocalAudioAnalysisWorker.KEY_STAGE)
             ?: if (status == AnalysisJobStatus.QUEUED) "queued" else status.name.lowercase()
         val error = info.outputData.getString(LocalAudioAnalysisWorker.KEY_ERROR)
-        val updatedAt = Instant.ofEpochMilli(info.runAttemptCount.toLong().coerceAtLeast(0L) + System.currentTimeMillis()).toString()
+        val updatedAt = Instant.now().toString()
         return AnalysisJob(id, filename, status, stage, null, error, createdAt, updatedAt)
     }
 
