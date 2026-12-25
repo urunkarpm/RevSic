@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.revsic.app.data.AnalysisApiException
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
+import com.revsic.app.data.AnalysisRecovery
 import com.revsic.app.data.AudioAnalysisDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
