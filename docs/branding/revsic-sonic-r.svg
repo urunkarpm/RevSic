@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="sonic" x1="34" y1="34" x2="224" y2="220" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#B6D957"/>
+      <stop offset="0.34" stop-color="#55CFC5"/>
+      <stop offset="0.66" stop-color="#72A7E8"/>
+      <stop offset="1" stop-color="#F08A55"/>
+    </linearGradient>
+  </defs>
+  <path d="M48 66C48 51.64 59.64 40 74 40H184C203.88 40 216 52.8 216 69.5C216 86.2 204.2 98 185 98H94C82.4 98 74 105.7 74 116.5C74 127.3 82.4 135 94 135H133C160.8 135 177.6 149.6 193.5 171.4L220 207H168L154.5 188.8C143.2 173.6 134.2 165 116.5 165H91C61.9 165 42 145.6 42 117.5C42 89.4 61.9 70 91 70H181C185.8 70 188 68.1 188 64.5C188 60.9 185.8 59 181 59H74C59.64 59 48 70.64 48 85V66Z" fill="url(#sonic)"/>
+  <path d="M112 151H148C165.8 151 179.2 162.1 191.7 179.2L222 220H170L157.8 203.5C148.8 191.3 141.6 184 129 184H112L79 220H30L112 151Z" fill="url(#sonic)"/>
+</svg>
