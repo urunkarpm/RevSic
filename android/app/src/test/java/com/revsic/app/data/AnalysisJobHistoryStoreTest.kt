@@ -67,6 +67,30 @@ class AnalysisJobHistoryStoreTest {
         directory.deleteRecursively()
     }
 
+
+    @Test
+    fun newestEntriesRespectHistoryLimitAfterRepeatedUpdates() {
+        val directory = Files.createTempDirectory("revsic-history-limit").toFile()
+        val store = AnalysisJobHistoryStore(directory.resolve("history.json"), maxItems = 2)
+        store.save(job("first", AnalysisJobStatus.COMPLETED), JSONObject())
+        store.save(job("second", AnalysisJobStatus.FAILED), JSONObject())
+        store.save(job("third", AnalysisJobStatus.CANCELLED), JSONObject())
+        assertEquals(listOf("third", "second"), store.load().map { it.id })
+        directory.deleteRecursively()
+    }
+
+    @Test
+    fun malformedHistoryCanBeReplacedWithoutLosingTheNextWrite() {
+        val directory = Files.createTempDirectory("revsic-history-corrupt").toFile()
+        val file = directory.resolve("history.json")
+        file.writeText("{not-json")
+        val store = AnalysisJobHistoryStore(file)
+        assertTrue(store.load().isEmpty())
+        store.save(job("recovered", AnalysisJobStatus.COMPLETED), JSONObject())
+        assertEquals("recovered", AnalysisJobHistoryStore(file).load().single().id)
+        directory.deleteRecursively()
+    }
+
     private fun job(id: String, status: AnalysisJobStatus) = AnalysisJob(
         id = id,
         filename = "test.flac",

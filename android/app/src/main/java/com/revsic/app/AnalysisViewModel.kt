@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.revsic.app.data.AnalysisApiException
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
+import com.revsic.app.data.AnalysisRecovery
 import com.revsic.app.data.AudioAnalysisDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -69,7 +70,27 @@ class AnalysisViewModel(
         viewModelScope.launch {
             try {
                 val history = repository.list()
-                mutableState.update { it.copy(history = history, historyError = null) }
+                val preferredJobId = savedStateHandle.get<String>(ACTIVE_JOB_ID)
+                val resumable = AnalysisRecovery.findResumable(history, preferredJobId)
+                val restoredTerminalJob = preferredJobId?.let { id ->
+                    history.firstOrNull { it.id == id && it.status.isTerminal }
+                }
+                mutableState.update {
+                    it.copy(
+                        history = history,
+                        historyError = null,
+                        activeJob = resumable ?: restoredTerminalJob ?: if (preferredJobId != null) null else it.activeJob,
+                    )
+                }
+                if (resumable != null) {
+                    savedStateHandle[ACTIVE_JOB_ID] = resumable.id
+                    watch(resumable.id)
+                } else if (preferredJobId != null) {
+                    // The saved ID may outlive WorkManager's job after it reaches a terminal
+                    // state. Keep its persisted result visible, but stop polling stale work.
+                    savedStateHandle.remove<String>(ACTIVE_JOB_ID)
+                    pollingJob?.cancel()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

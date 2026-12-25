@@ -26,7 +26,7 @@ Kotlin / Jetpack Compose
 
 The app decodes user-selected audio through Android platform codecs. PCM is written to a temporary app-cache file, analysed by the embedded Python module, and deleted in a finally block. History stores results only, not source audio.
 
-The Python module has no third-party runtime dependencies. It calculates RMS and a 10 ms energy envelope, estimates tempo from onset-envelope autocorrelation, and samples windowed FFT spectra for spectral centroid and chroma-based key estimation. It samples at most 120 spectral windows. This is a first-pass local DSP implementation, not feature-equivalent to the cloud librosa pipeline.
+The Python module has no third-party runtime dependencies. It calculates RMS and a 10 ms energy envelope, estimates tempo hypotheses from normalized onset-envelope autocorrelation, and samples windowed FFT spectra for spectral centroid and chroma-based key estimation. It samples at most 120 spectral windows. A shared feature helper also converts the RMS envelope into non-overlapping 5-second energy windows with absolute dBFS and relative-to-track-peak levels, retaining the final partial window. These are measured dynamics, not inferred musical sections or instrument identities. This is a first-pass local DSP implementation, not feature-equivalent to the cloud librosa pipeline.
 
 Chaquopy bundles Python 3.11 for arm64-v8a phones and x86_64 emulators. The embedded interpreter increases APK size.
 
@@ -42,7 +42,9 @@ FastAPI + Python remains available for future opt-in cloud processing and heavie
 
 ## Analysis contract and limitations
 
-Results include duration, sample rate, channels, tempo estimate, candidate beat timestamps, estimated key/confidence, mean spectral centroid and RMS loudness. Local and cloud algorithms differ and should not be assumed numerically identical. These are estimates from the mixed master, not recovered MIDI, samples, plugins or DAW sessions.
+Tempo estimation reports up to three normalized-autocorrelation hypotheses. Its score is not a calibrated probability; when strong half-time/double-time candidates are too close, the primary BPM and beat grid are withheld rather than presenting false precision. The energy timeline is genre-agnostic: it reports changes in measured signal level without classifying sections, instruments or production techniques. Downstream genre-aware interpretation must be layered on top of these shared measurements and clearly distinguish evidence from inference.
+
+Results include duration, sample rate, channels, tempo estimate and competing tempo hypotheses with a normalized correlation score, candidate beat timestamps, estimated key/confidence, mean spectral centroid, RMS loudness and a 5-second RMS energy timeline. Local and cloud algorithms differ and should not be assumed numerically identical. These are estimates from the mixed master, not recovered MIDI, samples, plugins or DAW sessions.
 
 ## Audio formats and rights
 

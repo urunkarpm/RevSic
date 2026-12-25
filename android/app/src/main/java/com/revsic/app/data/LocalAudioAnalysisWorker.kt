@@ -12,7 +12,21 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 
-class LocalAudioAnalysisWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
+/**
+ * The worker's narrow execution boundary. Keeping WorkManager orchestration separate from
+ * the concrete repository lets runtime tests exercise success/failure without Android codecs.
+ */
+internal interface LocalAudioAnalysisRunner {
+    suspend fun analyzeNow(
+        uri: Uri,
+        jobId: String,
+        filename: String,
+        createdAt: String,
+        onStage: suspend (String) -> Unit,
+    ): AnalysisJob
+}
+
+open class LocalAudioAnalysisWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val uriString = inputData.getString(KEY_URI)
             ?: return Result.failure(workDataOf(KEY_ERROR to "The selected audio file is unavailable."))
@@ -22,16 +36,37 @@ class LocalAudioAnalysisWorker(appContext: Context, params: WorkerParameters) : 
         return try {
             setProgress(workDataOf(KEY_STAGE to "Preparing audio"))
             setForeground(createForegroundInfo("Preparing audio"))
-            val repository = LocalAudioAnalysisRepository(applicationContext, applicationContext.contentResolver)
-            val result = repository.analyzeNow(Uri.parse(uriString), jobId, filename, createdAt) { stage ->
+            val result = createAnalysisRunner().analyzeNow(Uri.parse(uriString), jobId, filename, createdAt) { stage ->
                 setProgress(workDataOf(KEY_STAGE to stage))
                 setForeground(createForegroundInfo(stage))
+            }
+            check(result.id == jobId && result.status == AnalysisJobStatus.COMPLETED && result.result != null) {
+                "Audio analysis finished without a valid completed result."
             }
             Result.success(workDataOf(KEY_RESULT_READY to true, KEY_JOB_ID to result.id))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Audio analysis failed."), KEY_JOB_ID to jobId))
+            val message = error.message ?: "Audio analysis failed."
+            if (AnalysisRetryPolicy.shouldRetry(error, runAttemptCount)) {
+                setProgress(workDataOf(KEY_STAGE to "Temporary read issue — retrying"))
+                Result.retry()
+            } else {
+                Result.failure(workDataOf(KEY_ERROR to message, KEY_JOB_ID to jobId))
+            }
+        }
+    }
+
+    internal open fun createAnalysisRunner(): LocalAudioAnalysisRunner {
+        val repository = LocalAudioAnalysisRepository(applicationContext, applicationContext.contentResolver)
+        return object : LocalAudioAnalysisRunner {
+            override suspend fun analyzeNow(
+                uri: Uri,
+                jobId: String,
+                filename: String,
+                createdAt: String,
+                onStage: suspend (String) -> Unit,
+            ): AnalysisJob = repository.analyzeNow(uri, jobId, filename, createdAt, onStage)
         }
     }
 

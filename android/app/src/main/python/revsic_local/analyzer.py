@@ -6,6 +6,9 @@ import math
 import sys
 from pathlib import Path
 
+from .features import build_energy_timeline, estimate_tempo_candidates
+from .insights import build_music_insights
+
 PITCH_NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
 MINOR = (6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
@@ -147,32 +150,103 @@ def _envelope_and_rms(path, sample_rate, channels):
 
 
 def _tempo(envelope):
-    if len(envelope) < 300:
-        return None, []
-    onset = [max(0.0, envelope[i] - envelope[i - 1]) for i in range(1, len(envelope))]
-    mean = sum(onset) / len(onset)
-    onset = [value - mean for value in onset]
-    scores = []
-    for lag in range(30, 101):
-        overlap = len(onset) - lag
-        if overlap > 0:
-            scores.append((sum(onset[i] * onset[i + lag] for i in range(overlap)) / overlap, lag))
-    scores.sort(reverse=True)
-    if not scores or scores[0][0] <= 1e-7:
-        return None, []
-    best, lag = scores[0]
-    second = scores[1][0] if len(scores) > 1 else 0.0
-    if (best - second) / max(abs(best), 1e-9) < 0.015:
-        return None, []
-    bpm = 6000.0 / lag
-    if not 60 <= bpm <= 200:
-        return None, []
-    cursor = max(range(min(lag, len(envelope))), key=lambda i: envelope[i])
-    beats = []
-    while cursor < len(envelope) and len(beats) < 1000:
-        beats.append(round(cursor / 100.0, 3))
-        cursor += lag
-    return round(bpm, 2), beats
+    estimate = estimate_tempo_candidates(envelope)
+    return estimate["tempo_bpm"], estimate["beat_times_seconds"], estimate
+
+
+
+def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope):
+    """Describe broad spectral balance and rhythmic activity in five-second passages.
+
+    Band values are relative shares of sampled spectral power, not source
+    separation. They must never be presented as proof of bass, vocals or drums.
+    """
+    window_frames = sample_rate * 5
+    size = 2048
+    step = max(1, sample_rate // 11025)
+    effective_rate = sample_rate / step
+    profiles = []
+    for segment_start in range(0, total_frames, window_frames):
+        segment_end = min(total_frames, segment_start + window_frames)
+        band_power = [0.0, 0.0, 0.0, 0.0]
+        for start in range(segment_start, segment_end, sample_rate):
+            signal = _mono_window(path, start, sample_rate, channels, size)
+            values = [
+                complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
+                for i, x in enumerate(signal)
+            ]
+            spectrum = _fft(values)
+            for index in range(1, size // 2):
+                frequency = index * effective_rate / size
+                magnitude = abs(spectrum[index])
+                power = magnitude * magnitude
+                if 35 <= frequency < 160:
+                    band_power[0] += power
+                elif frequency < 1000:
+                    band_power[1] += power
+                elif frequency < 4000:
+                    band_power[2] += power
+                elif frequency <= 8000:
+                    band_power[3] += power
+        total_power = sum(band_power)
+        shares = [value / total_power if total_power > 1e-12 else 0.0 for value in band_power]
+        first_bucket = segment_start // max(1, sample_rate // 100)
+        last_bucket = min(len(envelope), math.ceil(segment_end / max(1, sample_rate // 100)))
+        local = envelope[first_bucket:last_bucket]
+        changes = [max(0.0, local[i] - local[i - 1]) for i in range(1, len(local))]
+        baseline = sum(changes) / len(changes) if changes else 0.0
+        active_ratio = (
+            sum(1 for value in changes if value > baseline * 2.5 and value > 1e-5) / len(changes)
+            if changes else 0.0
+        )
+        profiles.append({
+            "start_seconds": round(segment_start / sample_rate, 2),
+            "end_seconds": round(segment_end / sample_rate, 2),
+            "bass_share": round(shares[0], 4),
+            "body_share": round(shares[1], 4),
+            "presence_share": round(shares[2], 4),
+            "air_share": round(shares[3], 4),
+            "rhythmic_activity": round(active_ratio, 4),
+        })
+    return profiles
+
+
+def _harmonic_fingerprint_timeline(path, sample_rate, channels, total_frames):
+    """Create coarse, normalized chroma fingerprints for five-second passages."""
+    window_frames = sample_rate * 5
+    size = 2048
+    step = max(1, sample_rate // 11025)
+    effective_rate = sample_rate / step
+    timeline = []
+    for segment_start in range(0, total_frames, window_frames):
+        segment_end = min(total_frames, segment_start + window_frames)
+        chroma = [0.0] * 12
+        for start in range(segment_start, segment_end, sample_rate * 2):
+            signal = _mono_window(path, start, sample_rate, channels, size)
+            values = [
+                complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
+                for i, x in enumerate(signal)
+            ]
+            spectrum = _fft(values)
+            for index in range(1, size // 2):
+                frequency = index * effective_rate / size
+                if 55 <= frequency <= 2000:
+                    midi = round(69 + 12 * math.log2(frequency / 440.0))
+                    chroma[midi % 12] += abs(spectrum[index])
+        total = sum(chroma)
+        normalized = [round(value / total, 5) if total > 1e-12 else 0.0 for value in chroma]
+        timeline.append({
+            "start_seconds": round(segment_start / sample_rate, 2),
+            "end_seconds": round(segment_end / sample_rate, 2),
+            "chroma": normalized,
+        })
+    return timeline
+
+
+def _cosine_similarity(left, right):
+    numerator = sum(a * b for a, b in zip(left, right))
+    denominator = math.sqrt(sum(a * a for a in left) * sum(b * b for b in right))
+    return numerator / denominator if denominator > 1e-12 else 0.0
 
 
 def analyze_pcm(path, sample_rate, channels, filename):
@@ -185,13 +259,25 @@ def analyze_pcm(path, sample_rate, channels, filename):
         raise ValueError("Choose an audio track between 1 second and 15 minutes long.")
     envelope, rms, decoded_frames = _envelope_and_rms(pcm, sample_rate, channels)
     duration = decoded_frames / sample_rate
-    tempo, beats = _tempo(envelope)
+    tempo, beats, tempo_analysis = _tempo(envelope)
     centroid, key = _spectral_features(pcm, sample_rate, channels, decoded_frames)
+    sound_profile = _sound_profile_timeline(pcm, sample_rate, channels, decoded_frames, envelope)
+    harmonic_fingerprint = _harmonic_fingerprint_timeline(pcm, sample_rate, channels, decoded_frames)
+    energy_timeline = build_energy_timeline(envelope)
+    listening_insights = build_music_insights(
+        energy_timeline, sound_profile, centroid, tempo, tempo_analysis["confidence"]
+    )
     result = {
         "filename": Path(filename).name,
         "audio": {"duration_seconds": round(duration, 3), "sample_rate_hz": sample_rate, "channels": channels},
         "tempo_bpm": tempo,
+        "tempo_confidence": tempo_analysis["confidence"],
+        "tempo_candidates": tempo_analysis["candidates"],
         "beat_times_seconds": beats,
+        "energy_timeline": energy_timeline,
+        "listening_insights": listening_insights,
+        "sound_profile_timeline": sound_profile,
+        "harmonic_fingerprint_timeline": harmonic_fingerprint,
         "key_estimate": key,
         "spectral": {"centroid_mean_hz": round(centroid, 2) if centroid is not None else None},
         "loudness": {"rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 2), "rms_mean": round(rms, 6)},
@@ -199,6 +285,9 @@ def analyze_pcm(path, sample_rate, channels, filename):
             "On-device tempo, beat and key values are signal-based estimates.",
             "Key estimation uses sampled spectral chroma and may be inconclusive for complex mixes.",
             "Analysis is computed from the mixed audio, not the original production session.",
+            "The 5-second energy timeline describes measured RMS dynamics; it does not identify sections or instruments.",
+            "Spectral band shares and envelope activity describe broad mix characteristics, not isolated instruments or stems.",
+            "Harmonic fingerprints compare coarse pitch-class balance; similar fingerprints do not prove a repeated section or melody.",
         ],
     }
     return json.dumps(result, separators=(",", ":"))

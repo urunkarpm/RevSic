@@ -11,15 +11,22 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 internal data class DecodedAudio(val sampleRateHz: Int, val channels: Int, val durationSeconds: Double)
 
-internal class LocalAudioDecoder(private val resolver: ContentResolver) {
-    suspend fun decode(uri: Uri, destination: File): DecodedAudio {
-        val descriptor = resolver.openFileDescriptor(uri, "r")
-            ?: throw IllegalArgumentException("RevSic could not open this audio file.")
+internal class LocalAudioDecoder(private val resolver: ContentResolver) : LocalAudioDecoderPort {
+    override suspend fun decode(uri: Uri, destination: File): DecodedAudio {
+        val descriptor = try {
+            resolver.openFileDescriptor(uri, "r")
+                ?: throw IllegalArgumentException("RevSic could not open this audio file. Select it again.")
+        } catch (error: SecurityException) {
+            throw AudioAccessError.permissionRevoked(error)
+        } catch (error: FileNotFoundException) {
+            throw AudioAccessError.fileUnavailable(error)
+        }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         var sampleRate = 0
@@ -97,6 +104,12 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
         } catch (error: CancellationException) {
             destination.delete()
             throw error
+        } catch (error: SecurityException) {
+            destination.delete()
+            throw AudioAccessError.permissionRevoked(error)
+        } catch (error: FileNotFoundException) {
+            destination.delete()
+            throw AudioAccessError.fileUnavailable(error)
         } catch (error: IllegalArgumentException) {
             destination.delete()
             throw error

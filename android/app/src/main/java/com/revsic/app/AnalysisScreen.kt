@@ -4,6 +4,8 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -25,9 +29,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +50,32 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportJson by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportError by remember { mutableStateOf<String?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+        val json = exportJson
+        if (uri != null && json != null) {
+            val writeResult = runCatching {
+                val output = requireNotNull(context.contentResolver.openOutputStream(uri)) {
+                    "Could not open the selected export destination."
+                }
+                output.use {
+                    it.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }
+            exportError = writeResult.exceptionOrNull()?.message
+        }
+        exportJson = null
+    }
+    val exportAnalysis: (AnalysisResult) -> Unit = { result ->
+        exportError = null
+        exportJson = result.toEvaluationJson().toString(2)
+        val baseName = result.filename.substringBeforeLast('.', result.filename)
+            .replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '.')
+            .ifBlank { "revsic-analysis" }
+        exportLauncher.launch("$baseName.revsic.json")
+    }
 
     LaunchedEffect(Unit) { viewModel.refreshHistory() }
 
@@ -64,7 +99,11 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+            modifier = Modifier.fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp, vertical = 20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text("RevSic", style = MaterialTheme.typography.displayMedium)
@@ -92,7 +131,19 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            state.activeJob?.let { ActiveAnalysis(it, viewModel) }
+            exportError?.let { Text("Export failed: $it", color = MaterialTheme.colorScheme.error) }
+            state.activeJob?.let { job ->
+                AnalysisProgressCard(
+                    job = job,
+                    onCancel = viewModel::cancelAnalysis,
+                ) {
+                    if (job.result != null) {
+                        AnalysisResults(job.result, onExport = exportAnalysis)
+                    } else {
+                        Text("The local analysis completed without a readable result.")
+                    }
+                }
+            }
 
             Text("Your analyses", style = MaterialTheme.typography.headlineSmall)
             state.historyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -106,46 +157,6 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(job.filename, style = MaterialTheme.typography.titleMedium)
-            Text(
-                when (job.status) {
-                    AnalysisJobStatus.QUEUED -> "Queued locally"
-                    AnalysisJobStatus.RUNNING -> "Analysing on this device"
-                    AnalysisJobStatus.COMPLETED -> "Analysis complete · On-device"
-                    AnalysisJobStatus.FAILED -> "Analysis failed"
-                    AnalysisJobStatus.CANCELLED -> "Analysis cancelled"
-                    AnalysisJobStatus.UNKNOWN -> "Status unavailable"
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            when (job.status) {
-                AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING -> {
-                    CircularProgressIndicator()
-                    Text(job.stage.ifBlank { "Analysis is running on this device." })
-                    OutlinedButton(onClick = viewModel::cancelAnalysis, modifier = Modifier.fillMaxWidth()) {
-                        Text("Cancel analysis")
-                    }
-                }
-                AnalysisJobStatus.COMPLETED -> {
-                    if (job.result != null) {
-                        AnalysisResults(job.result)
-                    } else {
-                        Text("The local analysis completed without a readable result.")
-                    }
-                }
-                AnalysisJobStatus.FAILED -> Text(job.error ?: "Analysis failed. Please try again.",
-                    color = MaterialTheme.colorScheme.error)
-                AnalysisJobStatus.CANCELLED -> Text("This analysis was cancelled.")
-                AnalysisJobStatus.UNKNOWN -> Text("Refresh the analysis history to check its status.")
-            }
         }
     }
 }
@@ -166,21 +177,15 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
 }
 
 @Composable
-private fun AnalysisResults(result: AnalysisResult) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Analysis results", style = MaterialTheme.typography.headlineSmall)
-        MetricCard("Tempo", result.tempoBpm?.let { "%.1f BPM".format(it) } ?: "Inconclusive")
-        MetricCard("Estimated key", result.estimatedKey?.let { key ->
-            result.estimatedKeyConfidence?.let { "$key · ${(it * 100).toInt()}% confidence" } ?: key
-        } ?: "Inconclusive")
-        MetricCard("Duration", "%.1f seconds".format(result.audio.durationSeconds))
-        MetricCard("Beat candidates", result.beatCandidateCount.toString())
-        MetricCard("Sample rate", "${result.audio.sampleRateHz} Hz")
-        MetricCard("Spectral centroid",
-            result.spectralCentroidMeanHz?.let { "%.0f Hz".format(it) } ?: "Unavailable")
-        MetricCard("RMS loudness", result.rmsDbfs?.let { "%.1f dBFS".format(it) } ?: "Unavailable")
+private fun AnalysisResults(result: AnalysisResult, onExport: (AnalysisResult) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
+        OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Export analysis JSON")
+        }
+        IncrementalAnalysisDashboard(result)
         Text(
-            "On-device estimates are calculated from the mixed audio. They are not recovered MIDI or original production-session data.",
+            "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
