@@ -48,6 +48,7 @@ data class AnalysisResult(
     val tempoCandidates: List<TempoCandidate> = emptyList(),
     val beatTimesSeconds: List<Double> = emptyList(),
     val soundProfileTimeline: List<SoundProfileWindow> = emptyList(),
+    val harmonicFingerprintTimeline: List<HarmonicFingerprintWindow> = emptyList(),
 ) {
     /** Export only derived measurements; source audio is never included. */
     fun toEvaluationJson(): JSONObject = JSONObject()
@@ -178,6 +179,23 @@ data class AnalysisResult(
                     ) add(SoundProfileWindow(start, end, bass, body, presence, air, rhythm))
                 }
             }
+            val harmonicFingerprintTimeline = buildList {
+                val windows = json.optJSONArray("harmonic_fingerprint_timeline") ?: JSONArray()
+                for (index in 0 until windows.length()) {
+                    val window = windows.optJSONObject(index) ?: continue
+                    val start = window.optDouble("start_seconds", Double.NaN)
+                    val end = window.optDouble("end_seconds", Double.NaN)
+                    val rawChroma = window.optJSONArray("chroma") ?: continue
+                    val chroma = buildList {
+                        for (bin in 0 until rawChroma.length()) {
+                            add(rawChroma.optDouble(bin, Double.NaN))
+                        }
+                    }
+                    if (start.isFinite() && end.isFinite() && end > start &&
+                        chroma.size == 12 && chroma.all { it.isFinite() && it in 0.0..1.0 }
+                    ) add(HarmonicFingerprintWindow(start, end, chroma))
+                }
+            }
             return AnalysisResult(
                 filename = json.optString("filename", "Audio track"),
                 audio = AudioMetadata(duration, sampleRate, channels),
@@ -192,6 +210,7 @@ data class AnalysisResult(
                 tempoCandidates = tempoCandidates,
                 beatTimesSeconds = beatTimes,
                 soundProfileTimeline = soundProfileTimeline,
+                harmonicFingerprintTimeline = harmonicFingerprintTimeline,
             )
         }
     }
