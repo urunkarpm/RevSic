@@ -13,7 +13,7 @@ import com.revsic.app.data.AudioAnalysisRepository
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AnalysisViewModel by viewModels {
-        AnalysisViewModelFactory(AudioAnalysisRepository(contentResolver))
+        AnalysisViewModelFactory(this, AudioAnalysisRepository(contentResolver))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
