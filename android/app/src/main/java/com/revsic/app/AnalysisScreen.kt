@@ -88,7 +88,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             if (state.isUploading) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator()
-                    Text("Decoding and analysing locally. Keep RevSic open during this first version.")
+                    Text("Preparing your private on-device analysis…")
                 }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -117,8 +117,12 @@ private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
             Text(job.filename, style = MaterialTheme.typography.titleMedium)
             Text(
                 when (job.status) {
-                    AnalysisJobStatus.QUEUED -> "Queued locally"
-                    AnalysisJobStatus.RUNNING -> "Analysing on this device"
+                    AnalysisJobStatus.QUEUED -> "Queued · waiting for device resources"
+                    AnalysisJobStatus.RUNNING -> when (job.stage) {
+                        "decoding" -> "Decoding audio on this device"
+                        "analysing" -> "Extracting audio features on this device"
+                        else -> "Running on-device analysis"
+                    }
                     AnalysisJobStatus.COMPLETED -> "Analysis complete · On-device"
                     AnalysisJobStatus.FAILED -> "Analysis failed"
                     AnalysisJobStatus.CANCELLED -> "Analysis cancelled"
@@ -129,7 +133,7 @@ private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
             when (job.status) {
                 AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING -> {
                     CircularProgressIndicator()
-                    Text("Analysis is running on this device.")
+                    Text(when (job.stage) {\n                        "decoding" -> "Reading and decoding the selected audio file."\n                        "analysing" -> "Measuring tempo, beats, key and spectral features."\n                        else -> "The analysis is running in the background. You can leave RevSic."\n                    })
                     OutlinedButton(onClick = viewModel::cancelAnalysis, modifier = Modifier.fillMaxWidth()) {
                         Text("Cancel analysis")
                     }
