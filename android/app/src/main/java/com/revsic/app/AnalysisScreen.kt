@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,32 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportResult by mutableStateOf<AnalysisResult?>(null)
+    var exportError by mutableStateOf<String?>(null)
+
+    val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
+        val result = exportResult
+        if (uri != null && result != null) {
+            val writeResult = runCatching {
+                val output = requireNotNull(context.contentResolver.openOutputStream(uri)) {
+                    "Could not open the selected export destination."
+                }
+                output.use {
+                    it.write(result.toEvaluationJson().toString(2).toByteArray(Charsets.UTF_8))
+                }
+            }
+            exportError = writeResult.exceptionOrNull()?.message
+        }
+        exportResult = null
+    }
+    val exportAnalysis: (AnalysisResult) -> Unit = { result ->
+        exportError = null
+        exportResult = result
+        val baseName = result.filename.substringBeforeLast('.', result.filename)
+            .replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '.')
+            .ifBlank { "revsic-analysis" }
+        exportLauncher.launch("$baseName.revsic.json")
+    }
 
     LaunchedEffect(Unit) { viewModel.refreshHistory() }
 
@@ -97,13 +124,14 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            exportError?.let { Text("Export failed: $it", color = MaterialTheme.colorScheme.error) }
             state.activeJob?.let { job ->
                 AnalysisProgressCard(
                     job = job,
                     onCancel = viewModel::cancelAnalysis,
                 ) {
                     if (job.result != null) {
-                        AnalysisResults(job.result)
+                        AnalysisResults(job.result, onExport = exportAnalysis)
                     } else {
                         Text("The local analysis completed without a readable result.")
                     }
@@ -142,9 +170,12 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
 }
 
 @Composable
-private fun AnalysisResults(result: AnalysisResult) {
+private fun AnalysisResults(result: AnalysisResult, onExport: (AnalysisResult) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Analysis results", style = MaterialTheme.typography.headlineSmall)
+        OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
+            Text("Export analysis JSON")
+        }
         MetricCard("Tempo", result.tempoBpm?.let { "%.1f BPM".format(it) } ?: "Inconclusive")
         if (result.tempoCandidates.isNotEmpty()) {
             Text(
