@@ -37,13 +37,14 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 
 ## Current implementation status
 
-- Kotlin Compose Android client still uses the synchronous development analysis endpoint.
+- Kotlin Compose Android client uses the asynchronous `/v1/analyses` API for upload, status polling, cancellation and history.
+- Active job ID is saved with `SavedStateHandle`; app entry reloads server-backed history so accepted jobs can be reopened after app closure.
+- Android uploads stream from `ContentResolver` in bounded chunks and enforce the 50 MB limit.
 - FastAPI retains `POST /v1/analyze` for compatibility and adds a durable local job API under `/v1/analyses`.
-- Async uploads stream to disk in 1 MiB chunks and enforce the 50 MB limit.
+- Async backend uploads stream to disk in 1 MiB chunks and enforce the 50 MB limit.
 - SQLite persists job metadata and result JSON; local uploaded source files are retained until the user deletes the terminal job.
 - A single in-process worker analyses queued jobs. Interrupted running jobs are requeued at application startup.
 - Cancellation is cooperative during librosa analysis; an in-progress native/CPU call is not forcibly interrupted and its result is discarded after it returns.
 - The job store requires a persistent `REVSIC_DATA_DIR`. The current local SQLite/filesystem worker is single-process only and is not a public multi-user production architecture.
-- The Python pipeline extracts duration, sample rate, channel count, tempo estimate, candidate beat positions, key estimate, spectral centroid and RMS loudness using librosa.
 - Android development URL is `http://10.0.2.2:8000` for the standard emulator. Release builds require HTTPS.
 - YouTube URL input does not grant permission to download/extract audio; only user-provided or otherwise authorised sources may be processed.
