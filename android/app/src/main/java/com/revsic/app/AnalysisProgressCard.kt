@@ -222,6 +222,9 @@ internal fun AnalysisProgressCard(
 }
 
 internal fun analysisStageIndex(stage: String, status: AnalysisJobStatus): Int {
+    // A queued job may retain a previous stage after retry/re-enqueue. Never
+    // display that stale stage as current progress until work is running.
+    if (status == AnalysisJobStatus.QUEUED) return -1
     if (status == AnalysisJobStatus.COMPLETED) return 3
     return when (stage.trim().lowercase()) {
         "preparing audio", "decoding audio" -> 0
