@@ -98,9 +98,9 @@ class AnalysisModelsTest {
         )
 
         val exported = result.toEvaluationJson()
-        assertEquals(120.0, exported.getDouble("tempo_bpm"))
+        assertEquals(120.0, exported.getDouble("tempo_bpm"), 0.0001)
         assertEquals(3, exported.getJSONArray("beat_times_seconds").length())
-        assertEquals(0.75, exported.getJSONArray("beat_times_seconds").getDouble(1))
+        assertEquals(0.75, exported.getJSONArray("beat_times_seconds").getDouble(1), 0.0001)
         assertEquals("revsic_on_device", exported.getString("analysis_source"))
         assertEquals(false, exported.has("audio_data"))
     }
