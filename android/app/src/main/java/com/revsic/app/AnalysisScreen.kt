@@ -88,7 +88,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             if (state.isUploading) {
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     CircularProgressIndicator()
-                    Text("Decoding and analysing locally. Keep RevSic open during this first version.")
+                    Text("Analysis runs in the background. You can leave RevSic while it works.")
                 }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -129,7 +129,7 @@ private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
             when (job.status) {
                 AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING -> {
                     CircularProgressIndicator()
-                    Text("Analysis is running on this device.")
+                    Text(job.stage.ifBlank { "Analysis is running on this device." })
                     OutlinedButton(onClick = viewModel::cancelAnalysis, modifier = Modifier.fillMaxWidth()) {
                         Text("Cancel analysis")
                     }
@@ -159,7 +159,7 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onOpen) { Text("Open") }
-                if (job.status.isTerminal) OutlinedButton(onClick = onDelete) { Text("Delete") }
+                if (job.status == AnalysisJobStatus.COMPLETED) OutlinedButton(onClick = onDelete) { Text("Delete") }
             }
         }
     }
