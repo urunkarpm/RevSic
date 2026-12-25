@@ -9,20 +9,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.Modifier
-import com.revsic.app.data.AudioAnalysisRepository
+import com.revsic.app.data.LocalAudioAnalysisRepository
 
 class MainActivity : ComponentActivity() {
     private val viewModel: AnalysisViewModel by viewModels {
-        AnalysisViewModelFactory(this, AudioAnalysisRepository(contentResolver))
+        AnalysisViewModelFactory(this, LocalAudioAnalysisRepository(applicationContext, contentResolver))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    AnalysisScreen(viewModel)
-                }
+                Surface(modifier = Modifier.fillMaxSize()) { AnalysisScreen(viewModel) }
             }
         }
     }

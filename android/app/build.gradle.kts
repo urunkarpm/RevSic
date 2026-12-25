@@ -2,15 +2,10 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.chaquo.python")
 }
-
-val productionApiBaseUrl = providers.gradleProperty("REVSIC_API_BASE_URL")
-    .orElse("https://api.revsic.example")
-    .get()
-val debugApiBaseUrl = providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL")
-    .orElse("http://10.0.2.2:8000")
-    .get()
-
+val productionApiBaseUrl = providers.gradleProperty("REVSIC_API_BASE_URL").orElse("https://api.revsic.example").get()
+val debugApiBaseUrl = providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL").orElse("http://10.0.2.2:8000").get()
 android {
     namespace = "com.revsic.app"
     compileSdk = 35
@@ -19,25 +14,21 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.3.0"
+        versionName = "0.4.0"
         buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
+        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes {
-        getByName("debug") {
-            buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"")
-        }
+        getByName("debug") { buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"") }
     }
-    buildFeatures {
-        compose = true
-        buildConfig = true
-    }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
 }
-
+chaquopy { defaultConfig { version = "3.11" } }
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
