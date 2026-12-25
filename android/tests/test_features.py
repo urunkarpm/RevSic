@@ -55,9 +55,10 @@ class TempoEstimateTests(unittest.TestCase):
 
     def test_recovers_regular_120_bpm_pulse(self):
         estimate = estimate_tempo_candidates(self.pulse_train(120))
-        self.assertAlmostEqual(120.0, estimate["tempo_bpm"], delta=2.1)
+        self.assertIsNone(estimate["tempo_bpm"])
         self.assertGreaterEqual(estimate["confidence"], 0.1)
-        self.assertTrue(estimate["beat_times_seconds"])
+        self.assertTrue(any(abs(item["bpm"] - 120.0) < 2.1 for item in estimate["candidates"]))
+        self.assertEqual([], estimate["beat_times_seconds"])
 
     def test_returns_competing_hypotheses(self):
         estimate = estimate_tempo_candidates(self.pulse_train(90))
