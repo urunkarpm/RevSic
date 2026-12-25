@@ -153,6 +153,64 @@ def _tempo(envelope):
     return estimate["tempo_bpm"], estimate["beat_times_seconds"], estimate
 
 
+
+def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope):
+    """Describe broad spectral balance and rhythmic activity in five-second passages.
+
+    Band values are relative shares of sampled spectral power, not source
+    separation. They must never be presented as proof of bass, vocals or drums.
+    """
+    window_frames = sample_rate * 5
+    size = 2048
+    step = max(1, sample_rate // 11025)
+    effective_rate = sample_rate / step
+    profiles = []
+    for segment_start in range(0, total_frames, window_frames):
+        segment_end = min(total_frames, segment_start + window_frames)
+        band_power = [0.0, 0.0, 0.0, 0.0]
+        frames_sampled = 0
+        for start in range(segment_start, segment_end, sample_rate):
+            signal = _mono_window(path, start, sample_rate, channels, size)
+            values = [
+                complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
+                for i, x in enumerate(signal)
+            ]
+            spectrum = _fft(values)
+            for index in range(1, size // 2):
+                frequency = index * effective_rate / size
+                magnitude = abs(spectrum[index])
+                power = magnitude * magnitude
+                if 35 <= frequency < 160:
+                    band_power[0] += power
+                elif frequency < 1000:
+                    band_power[1] += power
+                elif frequency < 4000:
+                    band_power[2] += power
+                elif frequency <= 8000:
+                    band_power[3] += power
+            frames_sampled += 1
+        total_power = sum(band_power)
+        shares = [value / total_power if total_power > 1e-12 else 0.0 for value in band_power]
+        first_bucket = segment_start // max(1, sample_rate // 100)
+        last_bucket = min(len(envelope), math.ceil(segment_end / max(1, sample_rate // 100)))
+        local = envelope[first_bucket:last_bucket]
+        changes = [max(0.0, local[i] - local[i - 1]) for i in range(1, len(local))]
+        baseline = sum(changes) / len(changes) if changes else 0.0
+        active_ratio = (
+            sum(1 for value in changes if value > baseline * 2.5 and value > 1e-5) / len(changes)
+            if changes else 0.0
+        )
+        profiles.append({
+            "start_seconds": round(segment_start / sample_rate, 2),
+            "end_seconds": round(segment_end / sample_rate, 2),
+            "bass_share": round(shares[0], 4),
+            "body_share": round(shares[1], 4),
+            "presence_share": round(shares[2], 4),
+            "air_share": round(shares[3], 4),
+            "rhythmic_activity": round(active_ratio, 4),
+        })
+    return profiles
+
 def analyze_pcm(path, sample_rate, channels, filename):
     pcm = Path(path)
     if sample_rate <= 0 or channels <= 0 or not pcm.exists() or pcm.stat().st_size == 0:
