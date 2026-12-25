@@ -2,6 +2,14 @@ name: Build RevSic debug APK
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feat/analysis-json-export
+    paths:
+      - '.github/workflows/build-debug-apk.yml'
+      - 'android/**'
+      - 'pyproject.toml'
+      - 'tools/**'
 
 permissions:
   contents: read
