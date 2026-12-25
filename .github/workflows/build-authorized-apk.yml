@@ -1,4 +1,5 @@
 name: Build RevSic debug APK
+# PR #26 artifact job is enabled in the base branch CI workflow.
 # Explicitly authorized by the user for this PR revision; source includes Carbon Pulse and reliability updates.
 
 on:
