@@ -69,7 +69,19 @@ class AnalysisViewModel(
         viewModelScope.launch {
             try {
                 val history = repository.list()
-                mutableState.update { it.copy(history = history, historyError = null) }
+                val recoverable = history.firstOrNull {
+                    it.status == AnalysisJobStatus.QUEUED || it.status == AnalysisJobStatus.RUNNING
+                }
+                mutableState.update { state ->
+                    state.copy(
+                        history = history,
+                        historyError = null,
+                        activeJob = state.activeJob ?: recoverable,
+                    )
+                }
+                if (mutableState.value.activeJob?.id == recoverable?.id && recoverable != null) {
+                    watch(recoverable.id)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
