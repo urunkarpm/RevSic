@@ -25,6 +25,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
     private val appContext = context.applicationContext
     private val decoder = LocalAudioDecoder(contentResolver)
     private val historyFile = File(appContext.filesDir, HISTORY_FILENAME)
+    private val metadataFile = File(appContext.filesDir, JOB_METADATA_FILENAME)
     private val lock = Any()
     private val workManager = WorkManager.getInstance(appContext)
 
@@ -53,6 +54,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
             ))
             .addTag(LocalAudioAnalysisWorker.TAG)
             .build()
+        saveMetadata(requestId.toString(), filename, createdAt)
         workManager.enqueueUniqueWork("revsic-analysis-$requestId", ExistingWorkPolicy.KEEP, request)
         AnalysisJob(requestId.toString(), filename, AnalysisJobStatus.QUEUED, "queued", null, null, createdAt, createdAt)
     }
@@ -125,8 +127,9 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
 
     private fun mapWorkInfo(info: WorkInfo): AnalysisJob {
         val id = info.id.toString()
-        val filename = info.inputData.getString(LocalAudioAnalysisWorker.KEY_FILENAME) ?: "Audio track"
-        val createdAt = info.inputData.getString(LocalAudioAnalysisWorker.KEY_CREATED_AT).orEmpty()
+        val metadata = readMetadata(id)
+        val filename = metadata.optString("filename", "Audio track")
+        val createdAt = metadata.optString("created_at", "")
         if (info.state == WorkInfo.State.SUCCEEDED) {
             return load().firstOrNull { it.id == id }
                 ?: throw IOException("The completed analysis result is not available.")
@@ -168,6 +171,28 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
             if (cursor.moveToFirst() && index >= 0) return cursor.getString(index) ?: "audio"
         }
         return "audio"
+    }
+
+    private fun saveMetadata(id: String, filename: String, createdAt: String) {
+        synchronized(lock) {
+            val root = readMetadataRoot()
+            root.put(id, JSONObject().put("filename", filename).put("created_at", createdAt))
+            val temp = File(metadataFile.parentFile, "$JOB_METADATA_FILENAME.tmp")
+            temp.writeText(root.toString())
+            if (!temp.renameTo(metadataFile)) {
+                temp.copyTo(metadataFile, overwrite = true)
+                temp.delete()
+            }
+        }
+    }
+
+    private fun readMetadata(id: String): JSONObject = synchronized(lock) {
+        readMetadataRoot().optJSONObject(id) ?: JSONObject()
+    }
+
+    private fun readMetadataRoot(): JSONObject {
+        if (!metadataFile.exists()) return JSONObject()
+        return runCatching { JSONObject(metadataFile.readText()) }.getOrElse { JSONObject() }
     }
 
     private fun save(job: AnalysisJob, result: JSONObject) {
@@ -213,6 +238,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
 
     companion object {
         private const val HISTORY_FILENAME = "analysis-history.json"
+        private const val JOB_METADATA_FILENAME = "analysis-jobs.json"
         private const val MAX_HISTORY_ITEMS = 100
         private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
         private const val STALE_PCM_AGE_MS = 24L * 60 * 60 * 1000
