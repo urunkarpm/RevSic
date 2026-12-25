@@ -60,10 +60,9 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         }
     }
 
-    val activeJobRunning = state.activeJob?.status in setOf(
-        AnalysisJobStatus.QUEUED,
-        AnalysisJobStatus.RUNNING,
-    )
+    val activeStatus = state.activeJob?.status
+    val activeJobRunning = activeStatus == AnalysisJobStatus.QUEUED ||
+        activeStatus == AnalysisJobStatus.RUNNING
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
