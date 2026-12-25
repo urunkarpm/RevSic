@@ -107,7 +107,7 @@ class AnalysisViewModelTest {
         assertEquals(1, repository.submitCount)
     }
 
-    private class FakeRepository(
+    private inner class FakeRepository(
         private val jobResponses: ArrayDeque<AnalysisJob> = ArrayDeque(),
         private val cancelResponse: AnalysisJob = sampleJob(AnalysisJobStatus.CANCELLED),
         private val submitSuspends: Boolean = false,
