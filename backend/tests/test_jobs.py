@@ -1,11 +1,26 @@
 import asyncio
+import io
+import wave
 
+import numpy as np
 from fastapi.testclient import TestClient
 
 from revsic_api import main
 from revsic_api.job_store import JobStore
 from revsic_api.job_worker import process_next_job
 from revsic_api.main import create_app
+
+
+def _synthetic_wav(seconds: float = 3.0, sample_rate: int = 22050) -> bytes:
+    time = np.arange(int(seconds * sample_rate), dtype=np.float32) / sample_rate
+    samples = (0.2 * np.sin(2 * np.pi * 440 * time) * 32767).astype("<i2")
+    output = io.BytesIO()
+    with wave.open(output, "wb") as audio:
+        audio.setnchannels(1)
+        audio.setsampwidth(2)
+        audio.setframerate(sample_rate)
+        audio.writeframes(samples.tobytes())
+    return output.getvalue()
 
 
 def test_async_upload_creates_retrievable_job_and_supports_cancel_delete(tmp_path) -> None:
@@ -64,6 +79,31 @@ def test_async_upload_enforces_limit_and_removes_partial_file(tmp_path, monkeypa
     assert list((tmp_path / "uploads").iterdir()) == []
 
 
+def test_real_async_api_pipeline_uploads_analyzes_and_persists_audio_features(tmp_path) -> None:
+    application = create_app(tmp_path, start_worker=False)
+    with TestClient(application) as client:
+        uploaded = client.post(
+            "/v1/analyses",
+            files={"file": ("440hz-tone.wav", _synthetic_wav(), "audio/wav")},
+        )
+        assert uploaded.status_code == 202
+        job_id = uploaded.json()["id"]
+        assert uploaded.json()["status"] == "queued"
+
+        processed = asyncio.run(process_next_job(application.state.job_store))
+        assert processed is True
+
+        response = client.get(f"/v1/analyses/{job_id}")
+        assert response.status_code == 200
+        result = response.json()
+        assert result["status"] == "completed"
+        assert result["result"]["filename"] == "440hz-tone.wav"
+        assert result["result"]["audio"]["duration_seconds"] == 3.0
+        assert result["result"]["audio"]["sample_rate_hz"] == 22050
+        assert result["result"]["spectral"]["centroid_mean_hz"] > 300
+        assert result["result"]["key_estimate"]["label"]
+
+
 def test_analysis_worker_persists_successful_result(tmp_path) -> None:
     store = JobStore(tmp_path)
     store.initialize()
@@ -93,7 +133,7 @@ def test_analysis_worker_records_safe_failure(tmp_path) -> None:
     def failing_analyser(path: str, filename: str) -> dict:
         raise ValueError("Unsupported or corrupt audio data.")
 
-    asyncio.run(process_next_job(store, failing_analyser))
+    asyncio.run(process_next_job(store))
     failed = store.get_job(job["job_id"])
     assert failed is not None
     assert failed["status"] == "failed"
