@@ -15,7 +15,6 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okio.BufferedSink
-import okio.source
 import org.json.JSONObject
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -126,19 +125,16 @@ class AudioAnalysisRepository(
             val input = resolver.openInputStream(uri)
                 ?: throw IOException("Could not open the selected audio file.")
             input.use { stream ->
-                val source = stream.source()
-                source.use {
-                    val buffer = ByteArray(8 * 1024)
-                    var totalBytes = 0L
-                    while (true) {
-                        val count = it.read(buffer)
-                        if (count == -1) break
-                        totalBytes += count
-                        if (totalBytes > MAX_UPLOAD_BYTES) {
-                            throw IOException("Choose an audio file smaller than 50 MB.")
-                        }
-                        sink.write(buffer, 0, count)
+                val buffer = ByteArray(8 * 1024)
+                var totalBytes = 0L
+                while (true) {
+                    val count = stream.read(buffer)
+                    if (count == -1) break
+                    totalBytes += count
+                    if (totalBytes > MAX_UPLOAD_BYTES) {
+                        throw IOException("Choose an audio file smaller than 50 MB.")
                     }
+                    sink.write(buffer, 0, count)
                 }
             }
         }
