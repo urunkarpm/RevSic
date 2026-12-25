@@ -156,7 +156,7 @@ class AnalysisViewModel(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: AnalysisApiException) {
-                    if (error.statusCode in 400..499) {
+                    if (error.statusCode in 400..499 && error.statusCode !in RETRYABLE_CLIENT_STATUS_CODES) {
                         savedStateHandle.remove<String>(ACTIVE_JOB_ID)
                         mutableState.update {
                             it.copy(isUploading = false, activeJob = null, error = error.message)
@@ -187,5 +187,6 @@ class AnalysisViewModel(
         private const val ACTIVE_JOB_ID = "active_analysis_job_id"
         private const val POLL_INTERVAL_MS = 1_500L
         private const val MAX_RETRY_DELAY_MS = 15_000L
+        private val RETRYABLE_CLIENT_STATUS_CODES = setOf(408, 425, 429)
     }
 }
