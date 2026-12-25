@@ -79,7 +79,7 @@ class AnalysisViewModel(
                     it.copy(
                         history = history,
                         historyError = null,
-                        activeJob = resumable ?: restoredTerminalJob ?: it.activeJob,
+                        activeJob = resumable ?: restoredTerminalJob ?: if (preferredJobId != null) null else it.activeJob,
                     )
                 }
                 if (resumable != null) {
