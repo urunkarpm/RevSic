@@ -126,7 +126,7 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
         format: MediaFormat,
         maxOutputBytes: Long,
     ) {
-        when (format.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)) {
+        when (if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT) {
             AudioFormat.ENCODING_PCM_16BIT -> {
                 val bytes = ByteArray(buffer.remaining())
                 buffer.get(bytes)
@@ -161,6 +161,6 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
 
     companion object {
         private const val TIMEOUT_US = 10_000L
-        private const val MAX_DURATION_SECONDS = 900L
+        private const val MAX_DURATION_SECONDS = 900.0
     }
 }
