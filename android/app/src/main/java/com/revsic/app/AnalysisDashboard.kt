@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -157,8 +158,25 @@ private fun OverviewSection(
 
 @Composable
 private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
+    var showAllInsights by rememberSaveable(insights.size) { mutableStateOf(false) }
+    val visibleInsights = if (showAllInsights) insights else insights.take(2)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
+                if (insights.isNotEmpty()) {
+                    Text(
+                        "${insights.size} listening clues · strongest first",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
         if (insights.isEmpty()) {
             DashboardCard {
                 Text(
@@ -167,7 +185,7 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                 )
             }
         } else {
-            insights.forEach { insight ->
+            visibleInsights.forEachIndexed { index, insight ->
                 DashboardCard {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
@@ -188,7 +206,11 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                                     color = MaterialTheme.colorScheme.secondary)
                             }
                         }
-                        Text(insight.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            insight.title,
+                            style = if (index == 0) MaterialTheme.typography.titleMedium
+                                else MaterialTheme.typography.titleSmall,
+                        )
                         Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
                         Text(
                             "Evidence strength · " + when {
@@ -200,6 +222,14 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            if (insights.size > 2) {
+                TextButton(onClick = { showAllInsights = !showAllInsights }) {
+                    Text(
+                        if (showAllInsights) "Show fewer clues"
+                        else "Show all ${insights.size} clues",
+                    )
                 }
             }
         }
