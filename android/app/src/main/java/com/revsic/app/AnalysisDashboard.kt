@@ -125,8 +125,8 @@ private fun OverviewSection(
             Text("The overall feel", style = MaterialTheme.typography.titleMedium)
             Text(overview, style = MaterialTheme.typography.bodyLarge)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickFact("Length", formatDashboardTime(result.audio.durationSeconds))
-                QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz")
+                QuickFact("Length", formatDashboardTime(result.audio.durationSeconds), Modifier.weight(1f))
+                QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz", Modifier.weight(1f))
             }
         }
         SoundBalanceCard(result.soundProfileTimeline)
@@ -254,6 +254,10 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
     }
     selectedIndex = selectedIndex.coerceIn(0, ordered.lastIndex)
     val selected = ordered[selectedIndex]
+    val primaryColor = MaterialTheme.colorScheme.primary
+    val tertiaryColor = MaterialTheme.colorScheme.tertiary
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    val surfaceColor = MaterialTheme.colorScheme.surface
 
     DashboardCard {
         Row(
@@ -313,7 +317,6 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
                     y = size.height - ((value - minValue) / range).toFloat() * (size.height - 16.dp.toPx()) - 8.dp.toPx(),
                 )
             }
-            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
             for (line in 0..3) {
                 val y = size.height * line / 3f
                 drawLine(gridColor, Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
@@ -332,23 +335,23 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
             drawPath(
                 areaPath,
                 Brush.verticalGradient(
-                    listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.30f), MaterialTheme.colorScheme.primary.copy(alpha = 0.015f)),
+                    listOf(primaryColor.copy(alpha = 0.30f), primaryColor.copy(alpha = 0.015f)),
                 ),
             )
             drawPath(
                 linePath,
-                MaterialTheme.colorScheme.primary,
+                primaryColor,
                 style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
             )
             val active = points[selectedIndex]
             drawLine(
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.9f),
+                tertiaryColor.copy(alpha = 0.9f),
                 Offset(active.x, 0f),
                 Offset(active.x, size.height),
                 strokeWidth = 1.5.dp.toPx(),
             )
-            drawCircle(MaterialTheme.colorScheme.surface, 7.dp.toPx(), active)
-            drawCircle(MaterialTheme.colorScheme.primary, 4.dp.toPx(), active)
+            drawCircle(surfaceColor, 7.dp.toPx(), active)
+            drawCircle(primaryColor, 4.dp.toPx(), active)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -472,6 +475,9 @@ private fun PassageMatchCard(match: PassageMatch, duration: Double) {
 @Composable
 private fun PassageMap(match: PassageMatch, duration: Double) {
     val safeDuration = duration.coerceAtLeast(1.0)
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val firstColor = MaterialTheme.colorScheme.primary
+    val secondColor = MaterialTheme.colorScheme.tertiary
     Canvas(Modifier.fillMaxWidth().height(54.dp).semantics {
         contentDescription = "Two similar passages mapped across the full track duration."
     }) {
@@ -480,15 +486,15 @@ private fun PassageMap(match: PassageMatch, duration: Double) {
         val width = size.width
         val firstTop = 8.dp.toPx()
         val secondTop = 34.dp.toPx()
-        drawRoundRect(MaterialTheme.colorScheme.surfaceVariant, Offset(left, firstTop), Size(width, trackHeight), CornerRadius(trackHeight))
-        drawRoundRect(MaterialTheme.colorScheme.surfaceVariant, Offset(left, secondTop), Size(width, trackHeight), CornerRadius(trackHeight))
+        drawRoundRect(trackColor, Offset(left, firstTop), Size(width, trackHeight), CornerRadius(trackHeight))
+        drawRoundRect(trackColor, Offset(left, secondTop), Size(width, trackHeight), CornerRadius(trackHeight))
         fun range(start: Double, end: Double, top: Float, color: androidx.compose.ui.graphics.Color) {
             val x = (start / safeDuration).toFloat().coerceIn(0f, 1f) * width
             val endX = (end / safeDuration).toFloat().coerceIn(0f, 1f) * width
             drawRoundRect(color, Offset(x, top), Size((endX - x).coerceAtLeast(3.dp.toPx()), trackHeight), CornerRadius(trackHeight))
         }
-        range(match.firstStartSeconds, match.firstEndSeconds, firstTop, MaterialTheme.colorScheme.primary)
-        range(match.secondStartSeconds, match.secondEndSeconds, secondTop, MaterialTheme.colorScheme.tertiary)
+        range(match.firstStartSeconds, match.firstEndSeconds, firstTop, firstColor)
+        range(match.secondStartSeconds, match.secondEndSeconds, secondTop, secondColor)
     }
 }
 
@@ -578,8 +584,8 @@ private fun SignalMiniCard(
 }
 
 @Composable
-private fun QuickFact(label: String, value: String) {
-    Column(modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).padding(10.dp),
+private fun QuickFact(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleSmall)
