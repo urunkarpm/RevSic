@@ -191,7 +191,11 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                         Text(insight.title, style = MaterialTheme.typography.titleSmall)
                         Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
                         Text(
-                            "Signal confidence · ${(insight.confidence * 100).roundToInt()}%",
+                            "Evidence strength · " + when {
+                                insight.confidence >= 0.78 -> "strong"
+                                insight.confidence >= 0.62 -> "moderate"
+                                else -> "tentative"
+                            },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
