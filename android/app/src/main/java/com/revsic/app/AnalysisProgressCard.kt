@@ -1,0 +1,224 @@
+package com.revsic.app
+
+import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.revsic.app.data.AnalysisJob
+import com.revsic.app.data.AnalysisJobStatus
+
+/**
+ * A stable analysis surface: filename and status marker stay anchored while the
+ * stage detail changes. No numeric percentage is implied because the DSP stages
+ * currently expose milestones, not measurable work fractions.
+ */
+@Composable
+internal fun AnalysisProgressCard(
+    job: AnalysisJob,
+    onCancel: () -> Unit,
+    results: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val active = job.status == AnalysisJobStatus.QUEUED || job.status == AnalysisJobStatus.RUNNING
+    val completed = job.status == AnalysisJobStatus.COMPLETED
+    val failed = job.status == AnalysisJobStatus.FAILED
+    val stageIndex = analysisStageIndex(job.stage, job.status)
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier.size(42.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        active -> CircularProgressIndicator(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .semantics {
+                                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                                },
+                            strokeWidth = 2.5.dp,
+                        )
+                        completed -> Text(
+                            "✓",
+                            color = MaterialTheme.colorScheme.primary,
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        failed -> Text(
+                            "!",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                        else -> Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .background(MaterialTheme.colorScheme.outline, CircleShape),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        job.filename,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                    )
+                    Text(
+                        statusLabel(job.status),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when {
+                            failed -> MaterialTheme.colorScheme.error
+                            completed -> MaterialTheme.colorScheme.primary
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        },
+                    )
+                }
+            }
+
+            if (active) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    repeat(3) { index ->
+                        val color = when {
+                            index < stageIndex -> MaterialTheme.colorScheme.primary
+                            index == stageIndex -> MaterialTheme.colorScheme.primary.copy(
+                                alpha = if (reducedMotion) 1f else 0.72f,
+                            )
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(4.dp)
+                                .background(color, CircleShape),
+                        )
+                    }
+                }
+                Text(
+                    job.stage.ifBlank { "Waiting for an analysis worker" },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Text(
+                    "Working locally · You can leave RevSic open or switch apps.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(
+                    onClick = onCancel,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Cancel analysis") }
+            }
+
+            AnimatedVisibility(
+                visible = completed,
+                enter = if (reducedMotion) fadeIn(initialAlpha = 1f) else fadeIn() + expandVertically(),
+                exit = if (reducedMotion) fadeOut(targetAlpha = 1f) else fadeOut() + shrinkVertically(),
+            ) {
+                Column {
+                    Text(
+                        "Analysis complete",
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    results()
+                }
+            }
+
+            if (failed) {
+                Text(
+                    job.error ?: "Analysis failed. Please try again.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (job.status == AnalysisJobStatus.CANCELLED) {
+                Text(
+                    "This analysis was cancelled. Your original audio file is unchanged.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+            if (job.status == AnalysisJobStatus.UNKNOWN) {
+                Text(
+                    "Status unavailable. Refresh your analysis history to check this job.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+internal fun analysisStageIndex(stage: String, status: AnalysisJobStatus): Int {
+    if (status == AnalysisJobStatus.COMPLETED) return 3
+    return when (stage.trim().lowercase()) {
+        "preparing audio", "decoding audio" -> 0
+        "analysing signal", "analyzing signal" -> 1
+        "saving results" -> 2
+        "completed" -> 3
+        else -> -1
+    }
+}
+
+private fun statusLabel(status: AnalysisJobStatus): String = when (status) {
+    AnalysisJobStatus.QUEUED -> "Queued on this device"
+    AnalysisJobStatus.RUNNING -> "Analysing on this device"
+    AnalysisJobStatus.COMPLETED -> "Ready · On-device"
+    AnalysisJobStatus.FAILED -> "Analysis failed"
+    AnalysisJobStatus.CANCELLED -> "Analysis cancelled"
+    AnalysisJobStatus.UNKNOWN -> "Status unavailable"
+}
