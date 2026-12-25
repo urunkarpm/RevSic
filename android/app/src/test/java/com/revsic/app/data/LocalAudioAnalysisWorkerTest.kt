@@ -3,6 +3,7 @@ package com.revsic.app.data
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.runBlocking
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -19,9 +20,12 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
+import java.io.File
+import java.io.IOException
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [35])
@@ -95,6 +99,75 @@ class LocalAudioAnalysisWorkerTest {
         assertEquals(WorkInfo.State.SUCCEEDED, completed!!.state)
         assertEquals(successRequest.id.toString(), completed.outputData.getString(LocalAudioAnalysisWorker.KEY_JOB_ID))
         assertTrue(completed.outputData.getBoolean(LocalAudioAnalysisWorker.KEY_RESULT_READY, false))
+
+        // Exercise the real repository orchestration and JSON history persistence while
+        // substituting only Android's codec boundary and the embedded Python runtime.
+        val integrationId = "repository-integration-success"
+        val repositoryDecoder = object : LocalAudioDecoderPort {
+            override suspend fun decode(uri: Uri, destination: File): DecodedAudio {
+                destination.writeBytes(byteArrayOf(1, 2, 3, 4))
+                return DecodedAudio(sampleRateHz = 44_100, channels = 2, durationSeconds = 2.0)
+            }
+        }
+        val fixtureJson = """
+            {
+              "filename":"fixture.wav",
+              "audio":{"duration_seconds":2.0,"sample_rate_hz":44100,"channels":2},
+              "tempo_bpm":120.0,
+              "tempo_confidence":0.8,
+              "beat_times_seconds":[0.0,0.5,1.0,1.5],
+              "key_estimate":{"label":"C major","confidence":0.7},
+              "spectral":{"centroid_mean_hz":1000.0},
+              "loudness":{"rms_dbfs":-12.0},
+              "energy_timeline":[{"start_seconds":0.0,"end_seconds":2.0,"level_dbfs":-12.0,"relative_db":0.0}]
+            }
+        """.trimIndent()
+        val repositoryAnalyzer = LocalAudioAnalyzer { pcm, audio, filename ->
+            assertTrue("PCM must exist before analysis", pcm.exists())
+            assertEquals(4L, pcm.length())
+            assertEquals(44_100, audio.sampleRateHz)
+            fixtureJson.replace("fixture.wav", filename)
+        }
+        val repository = LocalAudioAnalysisRepository(
+            context,
+            mock(android.content.ContentResolver::class.java),
+            repositoryDecoder,
+            repositoryAnalyzer,
+        )
+        val stored = runBlocking {
+            repository.analyzeNow(
+                Uri.parse("content://revsic.test/fixture"),
+                integrationId,
+                "fixture.wav",
+                "2026-12-25T00:00:00Z",
+            ) {}
+            repository.get(integrationId)
+        }
+        assertEquals(AnalysisJobStatus.COMPLETED, stored.status)
+        assertEquals(120.0, stored.result!!.tempoBpm!!, 0.001)
+        assertEquals(4, stored.result.beatCandidateCount)
+        assertTrue("Completed analysis must be persisted in history", stored.result.energyTimeline.isNotEmpty())
+        assertTrue("Temporary PCM must be deleted after success", !File(context.cacheDir, "revsic-$integrationId.pcm").exists())
+
+        val failureId = "repository-integration-failure"
+        val failingRepository = LocalAudioAnalysisRepository(
+            context,
+            mock(android.content.ContentResolver::class.java),
+            repositoryDecoder,
+            LocalAudioAnalyzer { _, _, _ -> throw IOException("simulated analysis failure") },
+        )
+        val failure = runCatching {
+            runBlocking {
+                failingRepository.analyzeNow(
+                    Uri.parse("content://revsic.test/fixture"),
+                    failureId,
+                    "fixture.wav",
+                    "2026-12-25T00:00:00Z",
+                ) {}
+            }
+        }.exceptionOrNull()
+        assertTrue(failure is IOException)
+        assertTrue("Temporary PCM must be deleted after failure", !File(context.cacheDir, "revsic-$failureId.pcm").exists())
     }
 
     private class TestableLocalAudioAnalysisWorker(
