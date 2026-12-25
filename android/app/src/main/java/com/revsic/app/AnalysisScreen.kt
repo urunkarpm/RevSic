@@ -172,108 +172,17 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
 
 @Composable
 private fun AnalysisResults(result: AnalysisResult, onExport: (AnalysisResult) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Analysis results", style = MaterialTheme.typography.headlineSmall)
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
-        MetricCard("Tempo", result.tempoBpm?.let { "%.1f BPM".format(it) } ?: "Inconclusive")
-        if (result.tempoCandidates.isNotEmpty()) {
-            Text(
-                if (result.tempoBpm == null) "Possible tempos · ambiguous" else "Other tempo hypotheses",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            Text(
-                result.tempoCandidates.joinToString("  ·  ") { "%.1f BPM".format(it.bpm) },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                "Tempo correlation score: " + (result.tempoConfidence?.let { "%.2f".format(it) } ?: "Unavailable") +
-                    " · not a probability",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        MetricCard("Estimated key", result.estimatedKey?.let { key ->
-            result.estimatedKeyConfidence?.let { "$key · ${(it * 100).toInt()}% confidence" } ?: key
-        } ?: "Inconclusive")
-        MetricCard("Duration", "%.1f seconds".format(result.audio.durationSeconds))
-        MetricCard("Beat candidates", result.beatCandidateCount.toString())
-        MetricCard("Sample rate", "${result.audio.sampleRateHz} Hz")
-        MetricCard("Spectral centroid",
-            result.spectralCentroidMeanHz?.let { "%.0f Hz".format(it) } ?: "Unavailable")
-        MetricCard("RMS loudness", result.rmsDbfs?.let { "%.1f dBFS".format(it) } ?: "Unavailable")
-        EnergyTimeline(result)
+        HumanTrackStory(result)
         Text(
-            "On-device estimates are calculated from the mixed audio. They are not recovered MIDI or original production-session data.",
+            "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-
-@Composable
-private fun EnergyTimeline(result: AnalysisResult) {
-    val windows = result.energyTimeline
-    val barColor = MaterialTheme.colorScheme.primary
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Energy over time", style = MaterialTheme.typography.titleMedium)
-        if (windows.isEmpty()) {
-            Text("Energy timeline unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .semantics {
-                        contentDescription = "Energy timeline with " + windows.size +
-                            " five-second windows. " + windows.joinToString {
-                                it.startSeconds.toInt().toString() + " to " +
-                                    it.endSeconds.toInt().toString() + " seconds: " +
-                                    it.levelDbfs + " dBFS"
-                            }
-                    },
-            ) {
-                val slotWidth = size.width / windows.size
-                windows.forEachIndexed { index, window ->
-                    val amplitude = Math.pow(10.0, window.relativeDb / 20.0)
-                        .toFloat().coerceIn(0.025f, 1f)
-                    val barHeight = size.height * amplitude
-                    drawRoundRect(
-                        color = barColor,
-                        topLeft = androidx.compose.ui.geometry.Offset(
-                            x = index * slotWidth + slotWidth * 0.14f,
-                            y = size.height - barHeight,
-                        ),
-                        size = androidx.compose.ui.geometry.Size(
-                            width = (slotWidth * 0.72f).coerceAtLeast(1f),
-                            height = barHeight,
-                        ),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
-                    )
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("0:00", style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(
-                    "%d:%02d".format(
-                        result.audio.durationSeconds.toInt() / 60,
-                        result.audio.durationSeconds.toInt() % 60,
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Text(
-                "Five-second RMS windows · bar height shows level relative to the loudest window",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 
