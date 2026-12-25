@@ -146,6 +146,23 @@ private fun AnalysisResults(result: AnalysisResult) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Analysis results", style = MaterialTheme.typography.headlineSmall)
         MetricCard("Tempo", result.tempoBpm?.let { "%.1f BPM".format(it) } ?: "Inconclusive")
+        if (result.tempoCandidates.isNotEmpty()) {
+            Text(
+                if (result.tempoBpm == null) "Possible tempos · ambiguous" else "Other tempo hypotheses",
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                result.tempoCandidates.joinToString("  ·  ") { "%.1f BPM".format(it.bpm) },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "Tempo correlation score: " + (result.tempoConfidence?.let { "%.2f".format(it) } ?: "Unavailable") +
+                    " · not a probability",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         MetricCard("Estimated key", result.estimatedKey?.let { key ->
             result.estimatedKeyConfidence?.let { "$key · ${(it * 100).toInt()}% confidence" } ?: key
         } ?: "Inconclusive")
