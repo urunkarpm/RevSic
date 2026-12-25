@@ -168,6 +168,7 @@ private fun AnalysisResults(result: AnalysisResult) {
 @Composable
 private fun EnergyTimeline(result: AnalysisResult) {
     val windows = result.energyTimeline
+    val barColor = MaterialTheme.colorScheme.primary
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Energy over time", style = MaterialTheme.typography.titleMedium)
         if (windows.isEmpty()) {
@@ -193,7 +194,7 @@ private fun EnergyTimeline(result: AnalysisResult) {
                         .toFloat().coerceIn(0.025f, 1f)
                     val barHeight = size.height * amplitude
                     drawRoundRect(
-                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        color = barColor,
                         topLeft = androidx.compose.ui.geometry.Offset(
                             x = index * slotWidth + slotWidth * 0.14f,
                             y = size.height - barHeight,
