@@ -5,7 +5,7 @@ RevSic is an Android-first product. Keep the approved stack intact:
 - API: FastAPI.
 - Audio analysis and inference: Python.
 
-Do not introduce a second primary client stack or move expensive audio processing onto Android.
+Do not introduce a second primary client stack or move heavy audio processing onto Android.
 
 ## Local verification
 
@@ -28,10 +28,12 @@ pytest -q
 Use JDK 17, Android SDK Platform 35, and Gradle 8.9:
 
 ```bash
-gradle --no-daemon -p android assembleDebug
+gradle --no-daemon -p android testDebugUnitTest assembleDebug
 ```
 
-Open the `android/` directory in Android Studio for emulator/device runs. The CI build verifies compilation; it does not replace runtime testing on an emulator and a physical device.
+Open the `android/` directory in Android Studio for emulator/device runs. CI verifies JVM tests and compilation; it does not replace runtime testing on an emulator and a physical device.
+
+The debug variant defaults to `http://10.0.2.2:8000`. Override it for a physical test device with `-PREVSIC_DEBUG_API_BASE_URL=http://YOUR_LAN_HOST:8000`. Configure release builds with `-PREVSIC_API_BASE_URL=https://YOUR_API_HOST`; do not ship the placeholder endpoint.
 
 ## Definition of done
 
@@ -39,8 +41,8 @@ A change is not complete until all applicable items are true:
 
 1. **Behaviour is specified.** Inputs, outputs, edge cases and failure states are understood before implementation.
 2. **Contracts stay stable.** API request/response shapes are documented and client-independent. Breaking changes are versioned.
-3. **Tests cover behaviour.** Add tests for the success path, invalid input, boundary conditions and relevant failure paths. Audio algorithms need deterministic synthetic fixtures plus a small, rights-cleared evaluation corpus before quality claims.
-4. **Quality gates pass.** Backend lint/tests and Android debug compilation pass in CI. Do not report a check as passing unless its run is green.
+3. **Tests cover behaviour.** Add tests for success, invalid input, boundaries and relevant failures. Audio algorithms need deterministic synthetic fixtures plus a small, rights-cleared evaluation corpus before quality claims.
+4. **Quality gates pass.** Backend lint/tests, Android unit tests and Android debug compilation pass in CI. Do not report a check as passing unless its run is green.
 5. **Errors are actionable.** User-facing errors are safe and understandable; internal details and uploaded audio contents are never leaked in responses or logs.
 6. **Resource use is bounded.** File size, duration, memory/CPU cost, concurrency and timeouts are considered for upload and analysis work.
 7. **Security and privacy are reviewed.** Validate untrusted input, avoid secrets in source, use HTTPS outside local development, and define retention/deletion before storing user audio.
@@ -53,7 +55,8 @@ A change is not complete until all applicable items are true:
 - [ ] Scope is focused and acceptance criteria are clear.
 - [ ] Tests added or updated for the changed behaviour.
 - [ ] Backend lint and tests pass.
-- [ ] Android debug build passes when Android code/configuration changes.
+- [ ] Android unit tests and debug build pass.
+- [ ] Emulator/device runtime verification is recorded for user-facing changes.
 - [ ] No secrets, personal audio, generated binaries or local environment files committed.
 - [ ] API/docs/project memory updated where needed.
 - [ ] Remaining risks and unverified checks are listed in the PR.
