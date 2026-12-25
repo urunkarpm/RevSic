@@ -11,6 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.io.FileOutputStream
+import java.io.FileNotFoundException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -23,6 +24,8 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                 ?: throw IllegalArgumentException("RevSic could not open this audio file. Select it again.")
         } catch (error: SecurityException) {
             throw AudioAccessError.permissionRevoked(error)
+        } catch (error: FileNotFoundException) {
+            throw AudioAccessError.fileUnavailable(error)
         }
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
@@ -104,6 +107,9 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
         } catch (error: SecurityException) {
             destination.delete()
             throw AudioAccessError.permissionRevoked(error)
+        } catch (error: FileNotFoundException) {
+            destination.delete()
+            throw AudioAccessError.fileUnavailable(error)
         } catch (error: IllegalArgumentException) {
             destination.delete()
             throw error
