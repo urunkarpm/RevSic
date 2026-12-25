@@ -174,8 +174,8 @@ private fun buildSoundMoments(windows: List<SoundProfileWindow>): List<SoundMome
             window.rhythmicActivity - rhythmMedian >= 0.012
         ) {
             candidates += SoundMoment(
-                "Busier rhythmic movement",
-                "The short-term level changes more actively here. This may reflect denser percussion or sharper attacks, but it is not a drum transcription.",
+                "More transient activity",
+                "Short-term level changes are more active here. That can come from sharper attacks or denser sounds, but it is not a drum transcription.",
                 window.startSeconds, window.endSeconds, window.rhythmicActivity - rhythmMedian,
             )
         }
