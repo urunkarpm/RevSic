@@ -121,10 +121,15 @@ private fun SoundCharacterStory(windows: List<SoundProfileWindow>) {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (moments.isEmpty()) {
+        if (windows.isEmpty()) {
+            StoryCard(
+                title = "Sound profile unavailable",
+                body = "This analysis result does not contain the detailed sound profile yet. Reanalyse the track with the current on-device analysis.",
+            )
+        } else if (moments.isEmpty()) {
             StoryCard(
                 title = "No standout texture shift",
-                body = "The sampled passages don't show a strong enough change in bass weight, brightness or rhythmic activity to call out confidently.",
+                body = "The sampled passages don't show a strong enough change in bass weight, brightness or short-term activity to call out confidently.",
             )
         } else {
             moments.forEach { moment ->
