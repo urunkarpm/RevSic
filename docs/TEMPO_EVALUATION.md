@@ -9,8 +9,9 @@ It deliberately ships no copyrighted audio and does not download tracks.
 1. Use audio you own, have permission to evaluate, or can lawfully access.
 2. Annotate the intended tactus BPM and beat timestamps in seconds. Record annotation
    provenance and uncertainty in your own private notes.
-3. Run RevSic on each track and save its result JSON beside a manifest.
-4. Add one manifest case per track.
+3. Run RevSic on each track. Open the completed result and choose **Export analysis JSON**.
+   Save the `.revsic.json` file into a `predictions/` folder beside your manifest.
+4. Add one manifest case per track, pointing `prediction_file` at that exported file.
 
 Example:
 
@@ -25,6 +26,11 @@ Example:
   }]
 }
 ```
+
+The app export includes `tempo_bpm` and the actual `beat_times_seconds` array required
+by the evaluator, along with derived audio metadata and other analysis measurements.
+It contains no source audio or embedded audio payload. Keep exports private if their
+filenames or measurements are sensitive.
 
 Beat arrays must be sorted timestamps in seconds. Reference BPM represents the
 annotator's chosen tactus, not merely any mathematically related half/double tempo.
@@ -61,6 +67,10 @@ film/Bollywood arrangements, rock, acoustic/live recordings, sparse percussion a
 tracks with tempo changes. Report by style and difficulty; one aggregate score can hide
 systematic failures. Keep the set private unless every recording and annotation is
 cleared for redistribution.
+
+The Android export is initiated by the user through the system document picker;
+RevSic does not upload the result. Beat timestamps are estimates from the mixed master,
+not manually verified ground truth.
 
 This evaluation tool does not change Android runtime, audio intake or offline-first
 architecture.
