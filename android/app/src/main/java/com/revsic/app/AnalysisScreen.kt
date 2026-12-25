@@ -133,7 +133,11 @@ private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
             when (job.status) {
                 AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING -> {
                     CircularProgressIndicator()
-                    Text(when (job.stage) {\n                        "decoding" -> "Reading and decoding the selected audio file."\n                        "analysing" -> "Measuring tempo, beats, key and spectral features."\n                        else -> "The analysis is running in the background. You can leave RevSic."\n                    })
+                    Text(when (job.stage) {
+                        "decoding" -> "Reading and decoding the selected audio file."
+                        "analysing" -> "Measuring tempo, beats, key and spectral features."
+                        else -> "The analysis is running in the background. You can leave RevSic."
+                    })
                     OutlinedButton(onClick = viewModel::cancelAnalysis, modifier = Modifier.fillMaxWidth()) {
                         Text("Cancel analysis")
                     }
