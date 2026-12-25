@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -37,7 +38,8 @@ class LocalAudioAnalysisWorkerTest {
 
         val completed = workManager.getWorkInfoById(request.id).get(10, TimeUnit.SECONDS)
 
-        assertEquals(WorkInfo.State.FAILED, completed.state)
+        assertNotNull(completed)
+        assertEquals(WorkInfo.State.FAILED, completed!!.state)
         assertTrue(
             completed.outputData.getString(LocalAudioAnalysisWorker.KEY_ERROR)
                 ?.contains("selected audio file", ignoreCase = true) == true,
