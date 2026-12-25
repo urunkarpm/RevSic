@@ -46,7 +46,7 @@ data class AnalysisResult(
         .put("tempo_candidates", JSONArray().also { array ->
             tempoCandidates.forEach { array.put(JSONObject().put("bpm", it.bpm).put("score", it.score)) }
         })
-        .put("beat_times_seconds", JSONArray().also { array -> beatTimesSeconds.forEach(array::put) })
+        .put("beat_times_seconds", JSONArray().also { array -> beatTimesSeconds.forEach { beat -> array.put(beat) } })
         .put("key_estimate", JSONObject()
             .put("label", estimatedKey ?: JSONObject.NULL)
             .put("confidence", estimatedKeyConfidence ?: JSONObject.NULL))
