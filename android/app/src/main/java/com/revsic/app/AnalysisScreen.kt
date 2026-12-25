@@ -92,7 +92,18 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 }
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            state.activeJob?.let { ActiveAnalysis(it, viewModel) }
+            state.activeJob?.let { job ->
+                AnalysisProgressCard(
+                    job = job,
+                    onCancel = viewModel::cancelAnalysis,
+                ) {
+                    if (job.result != null) {
+                        AnalysisResults(job.result)
+                    } else {
+                        Text("The local analysis completed without a readable result.")
+                    }
+                }
+            }
 
             Text("Your analyses", style = MaterialTheme.typography.headlineSmall)
             state.historyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -106,46 +117,6 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-        }
-    }
-}
-
-@Composable
-private fun ActiveAnalysis(job: AnalysisJob, viewModel: AnalysisViewModel) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(job.filename, style = MaterialTheme.typography.titleMedium)
-            Text(
-                when (job.status) {
-                    AnalysisJobStatus.QUEUED -> "Queued locally"
-                    AnalysisJobStatus.RUNNING -> "Analysing on this device"
-                    AnalysisJobStatus.COMPLETED -> "Analysis complete · On-device"
-                    AnalysisJobStatus.FAILED -> "Analysis failed"
-                    AnalysisJobStatus.CANCELLED -> "Analysis cancelled"
-                    AnalysisJobStatus.UNKNOWN -> "Status unavailable"
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            when (job.status) {
-                AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING -> {
-                    CircularProgressIndicator()
-                    Text(job.stage.ifBlank { "Analysis is running on this device." })
-                    OutlinedButton(onClick = viewModel::cancelAnalysis, modifier = Modifier.fillMaxWidth()) {
-                        Text("Cancel analysis")
-                    }
-                }
-                AnalysisJobStatus.COMPLETED -> {
-                    if (job.result != null) {
-                        AnalysisResults(job.result)
-                    } else {
-                        Text("The local analysis completed without a readable result.")
-                    }
-                }
-                AnalysisJobStatus.FAILED -> Text(job.error ?: "Analysis failed. Please try again.",
-                    color = MaterialTheme.colorScheme.error)
-                AnalysisJobStatus.CANCELLED -> Text("This analysis was cancelled.")
-                AnalysisJobStatus.UNKNOWN -> Text("Refresh the analysis history to check its status.")
-            }
         }
     }
 }
