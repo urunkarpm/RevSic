@@ -9,6 +9,7 @@ import com.revsic.app.data.AudioAnalysisDataSource
 import com.revsic.app.data.AudioMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -95,7 +96,10 @@ class AnalysisViewModelTest {
 
     @Test
     fun duplicateSubmissionsAreIgnoredWhileUploadIsInProgress() = runTest(dispatcher) {
-        val repository = FakeRepository(submitSuspends = true)
+        val repository = FakeRepository(
+            jobResponses = ArrayDeque(listOf(sampleJob(AnalysisJobStatus.COMPLETED, sampleResult()))),
+            submitDelayMs = 2_000,
+        )
         val viewModel = AnalysisViewModel(repository, SavedStateHandle())
         val uri = mock(Uri::class.java)
 
@@ -103,14 +107,17 @@ class AnalysisViewModelTest {
         runCurrent()
         viewModel.analyze(uri)
         runCurrent()
+        advanceTimeBy(2_000)
+        runCurrent()
 
         assertEquals(1, repository.submitCount)
+        assertEquals(AnalysisJobStatus.COMPLETED, viewModel.uiState.value.activeJob?.status)
     }
 
     private inner class FakeRepository(
         private val jobResponses: ArrayDeque<AnalysisJob> = ArrayDeque(),
         private val cancelResponse: AnalysisJob = sampleJob(AnalysisJobStatus.CANCELLED),
-        private val submitSuspends: Boolean = false,
+        private val submitDelayMs: Long = 0,
     ) : AudioAnalysisDataSource {
         var submitCount = 0
         var submittedJobId: String? = null
@@ -118,7 +125,7 @@ class AnalysisViewModelTest {
 
         override suspend fun submit(uri: Uri): AnalysisJob {
             submitCount += 1
-            if (submitSuspends) kotlinx.coroutines.awaitCancellation()
+            if (submitDelayMs > 0) delay(submitDelayMs)
             lastJob = sampleJob(AnalysisJobStatus.QUEUED)
             submittedJobId = lastJob.id
             return lastJob
