@@ -16,6 +16,8 @@ data class EnergyWindow(
     val relativeDb: Double,
 )
 
+data class TempoCandidate(val bpm: Double, val score: Double)
+
 data class AnalysisResult(
     val filename: String,
     val audio: AudioMetadata,
@@ -26,6 +28,8 @@ data class AnalysisResult(
     val spectralCentroidMeanHz: Double?,
     val rmsDbfs: Double?,
     val energyTimeline: List<EnergyWindow>,
+    val tempoConfidence: Double? = null,
+    val tempoCandidates: List<TempoCandidate> = emptyList(),
 ) {
     companion object {
         fun fromJson(json: JSONObject): AnalysisResult {
@@ -56,6 +60,19 @@ data class AnalysisResult(
                 ?.optDouble("rms_dbfs", Double.NaN)
                 ?.takeIf { it.isFinite() }
             val beats = json.optJSONArray("beat_times_seconds")?.length() ?: 0
+            val tempoConfidence = json.optDouble("tempo_confidence", Double.NaN)
+                .takeIf { it.isFinite() && it in 0.0..1.0 }
+            val tempoCandidates = buildList {
+                val candidates = json.optJSONArray("tempo_candidates") ?: JSONArray()
+                for (index in 0 until candidates.length()) {
+                    val candidate = candidates.optJSONObject(index) ?: continue
+                    val bpm = candidate.optDouble("bpm", Double.NaN)
+                    val score = candidate.optDouble("score", Double.NaN)
+                    if (bpm.isFinite() && bpm in 30.0..300.0 && score.isFinite() && score in 0.0..1.0) {
+                        add(TempoCandidate(bpm, score))
+                    }
+                }
+            }
             val energyTimeline = buildList {
                 val windows = json.optJSONArray("energy_timeline") ?: JSONArray()
                 for (index in 0 until windows.length()) {
@@ -80,6 +97,8 @@ data class AnalysisResult(
                 spectralCentroidMeanHz = centroid,
                 rmsDbfs = rms,
                 energyTimeline = energyTimeline,
+                tempoConfidence = tempoConfidence,
+                tempoCandidates = tempoCandidates,
             )
         }
     }
