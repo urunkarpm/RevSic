@@ -82,9 +82,7 @@ class AnalysisViewModel(
                 }
                 if (resumable != null) {
                     savedStateHandle[ACTIVE_JOB_ID] = resumable.id
-                    if (pollingJob?.isActive != true || mutableState.value.activeJob?.id != resumable.id) {
-                        watch(resumable.id)
-                    }
+                    watch(resumable.id)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
