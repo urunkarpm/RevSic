@@ -28,7 +28,11 @@ class AnalysisModelsTest {
                     "beat_times_seconds": [0.5, 1.0, 1.5],
                     "key_estimate": {"label": "F minor", "confidence": 0.72},
                     "spectral": {"centroid_mean_hz": 2200.0},
-                    "loudness": {"rms_dbfs": -12.0}
+                    "loudness": {"rms_dbfs": -12.0},
+                    "energy_timeline": [
+                      {"start_seconds": 0.0, "end_seconds": 5.0, "level_dbfs": -8.0, "relative_db": 0.0},
+                      {"start_seconds": 5.0, "end_seconds": 10.0, "level_dbfs": -14.0, "relative_db": -6.0}
+                    ]
                   },
                   "error": null,
                   "created_at": "2026-12-25T00:00:00Z",
@@ -43,6 +47,8 @@ class AnalysisModelsTest {
         assertEquals(128.0, job.result?.tempoBpm)
         assertEquals("F minor", job.result?.estimatedKey)
         assertEquals(3, job.result?.beatCandidateCount)
+        assertEquals(2, job.result?.energyTimeline?.size)
+        assertEquals(-6.0, job.result?.energyTimeline?.get(1)?.relativeDb)
     }
 
     @Test
