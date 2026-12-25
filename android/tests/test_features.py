@@ -2,7 +2,7 @@
 import math
 import unittest
 
-from revsic_local.features import build_energy_timeline
+from revsic_local.features import build_energy_timeline, estimate_tempo_candidates
 
 
 class EnergyTimelineTests(unittest.TestCase):
@@ -40,6 +40,44 @@ class EnergyTimelineTests(unittest.TestCase):
         for values in ([-0.1], [float("nan")], [float("inf")]):
             with self.subTest(values=values), self.assertRaises(ValueError):
                 build_energy_timeline(values)
+
+
+class TempoEstimateTests(unittest.TestCase):
+    @staticmethod
+    def pulse_train(bpm, seconds=30, phase=17):
+        envelope = [0.02] * (seconds * 100)
+        interval = round(60 * 100 / bpm)
+        for index in range(phase, len(envelope), interval):
+            envelope[index] = 0.9
+            if index + 1 < len(envelope):
+                envelope[index + 1] = 0.35
+        return envelope
+
+    def test_recovers_regular_120_bpm_pulse(self):
+        estimate = estimate_tempo_candidates(self.pulse_train(120))
+        self.assertAlmostEqual(120.0, estimate["tempo_bpm"], delta=2.1)
+        self.assertGreaterEqual(estimate["confidence"], 0.1)
+        self.assertTrue(estimate["beat_times_seconds"])
+
+    def test_returns_competing_hypotheses(self):
+        estimate = estimate_tempo_candidates(self.pulse_train(90))
+        self.assertTrue(estimate["candidates"])
+        self.assertLessEqual(len(estimate["candidates"]), 3)
+        self.assertTrue(all(0.0 <= item["score"] <= 1.0 for item in estimate["candidates"]))
+
+    def test_silence_has_no_tempo_or_beats(self):
+        estimate = estimate_tempo_candidates([0.0] * 5000)
+        self.assertIsNone(estimate["tempo_bpm"])
+        self.assertEqual([], estimate["beat_times_seconds"])
+
+    def test_short_audio_is_inconclusive(self):
+        estimate = estimate_tempo_candidates([0.1] * 200)
+        self.assertIsNone(estimate["tempo_bpm"])
+        self.assertEqual([], estimate["candidates"])
+
+    def test_rejects_invalid_envelope(self):
+        with self.assertRaises(ValueError):
+            estimate_tempo_candidates([0.1, float("nan")])
 
 
 if __name__ == "__main__":
