@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from revsic_api.job_store import JobStore
 from revsic_api.job_worker import process_next_job
-from revsic_api.main import MAX_UPLOAD_BYTES, create_app
+from revsic_api.main import create_app
 
 
 def test_async_upload_creates_retrievable_job_and_supports_cancel_delete(tmp_path) -> None:
