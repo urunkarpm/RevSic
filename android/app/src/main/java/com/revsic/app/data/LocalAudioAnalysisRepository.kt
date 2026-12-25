@@ -234,6 +234,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
 
 
     companion object {
+        private const val HISTORY_FILENAME = "analysis-history.json"
         private const val JOB_METADATA_FILENAME = "analysis-jobs.json"
         private const val MAX_HISTORY_ITEMS = 100
         private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
