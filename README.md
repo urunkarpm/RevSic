@@ -34,7 +34,7 @@ pip install -e ".[dev]"
 uvicorn revsic_api.main:app --reload
 ```
 
-The API health endpoint is `GET /health`. The first real analysis endpoint is `POST /v1/analyze` and accepts a multipart field named `file`. Files up to 50 MB are accepted in WAV, MP3, FLAC, M4A or OGG formats (decoder support depends on local codec availability).
+The API health endpoint is `GET /health`. The first real analysis endpoint is `POST /v1/analyze` and accepts a multipart field named `file`. Files up to 50 MB are accepted in WAV, MP3, FLAC, M4A or OGG formats. Decoded audio is currently limited to 15 minutes per analysis to bound memory and processing cost (decoder support depends on runtime codec availability).
 
 ### Android
 
