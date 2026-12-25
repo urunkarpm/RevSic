@@ -48,27 +48,27 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
-    var exportResult by remember { mutableStateOf<AnalysisResult?>(null) }
+    var exportJson by rememberSaveable { mutableStateOf<String?>(null) }
     var exportError by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
-        val result = exportResult
-        if (uri != null && result != null) {
+        val json = exportJson
+        if (uri != null && json != null) {
             val writeResult = runCatching {
                 val output = requireNotNull(context.contentResolver.openOutputStream(uri)) {
                     "Could not open the selected export destination."
                 }
                 output.use {
-                    it.write(result.toEvaluationJson().toString(2).toByteArray(Charsets.UTF_8))
+                    it.write(json.toByteArray(Charsets.UTF_8))
                 }
             }
             exportError = writeResult.exceptionOrNull()?.message
         }
-        exportResult = null
+        exportJson = null
     }
     val exportAnalysis: (AnalysisResult) -> Unit = { result ->
         exportError = null
-        exportResult = result
+        exportJson = result.toEvaluationJson().toString(2)
         val baseName = result.filename.substringBeforeLast('.', result.filename)
             .replace(Regex("[^A-Za-z0-9._-]+"), "-").trim('-', '.')
             .ifBlank { "revsic-analysis" }
