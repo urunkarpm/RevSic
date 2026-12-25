@@ -179,6 +179,7 @@ class AnalysisViewModelTest {
         estimatedKeyConfidence = 0.72,
         spectralCentroidMeanHz = 2200.0,
         rmsDbfs = -12.0,
+        energyTimeline = emptyList(),
     )
 
     private fun sampleJob(
