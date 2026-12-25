@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -20,6 +21,7 @@ import java.io.File
 import java.io.IOException
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 class LocalAudioAnalysisRepository(context: Context, private val contentResolver: ContentResolver) : AudioAnalysisDataSource {
     private val appContext = context.applicationContext
@@ -47,6 +49,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         val requestId = UUID.randomUUID()
         val request = OneTimeWorkRequestBuilder<LocalAudioAnalysisWorker>()
             .setId(requestId)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .setInputData(workDataOf(
                 LocalAudioAnalysisWorker.KEY_URI to uri.toString(),
                 LocalAudioAnalysisWorker.KEY_FILENAME to filename,
