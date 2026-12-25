@@ -31,7 +31,10 @@ class AnalysisModelsTest {
                     "key_estimate": {"label": "F minor", "confidence": 0.72},
                     "spectral": {"centroid_mean_hz": 2200.0},
                     "loudness": {"rms_dbfs": -12.0},
-                    "harmonic_fingerprint_timeline": [\n                      {"start_seconds": 0.0, "end_seconds": 5.0, "chroma": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}\n                    ],\n                    "sound_profile_timeline": [
+                    "harmonic_fingerprint_timeline": [
+                      {"start_seconds": 0.0, "end_seconds": 5.0, "chroma": [1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]}
+                    ],
+                    "sound_profile_timeline": [
                       {"start_seconds": 0.0, "end_seconds": 5.0, "bass_share": 0.4, "body_share": 0.3, "presence_share": 0.2, "air_share": 0.1, "rhythmic_activity": 0.08}
                     ],
                     "energy_timeline": [
