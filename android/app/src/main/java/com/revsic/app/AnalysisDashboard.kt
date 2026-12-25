@@ -12,12 +12,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,12 +41,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.consume
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import com.revsic.app.data.AnalysisResult
 import com.revsic.app.data.EnergyWindow
@@ -100,7 +96,7 @@ internal fun IncrementalAnalysisDashboard(result: AnalysisResult) {
         ) { tab ->
             when (tab) {
                 0 -> OverviewSection(result, narrative.overview, narrative.moments)
-                1 -> EnergySection(result.energyTimeline, narrative.moments, result.audio.durationSeconds)
+                1 -> EnergySection(result.energyTimeline, narrative.moments)
                 2 -> TextureSection(result.soundProfileTimeline, narrative.moments)
                 else -> PatternsSection(result, matches)
             }
@@ -161,7 +157,6 @@ private fun OverviewSection(
 private fun EnergySection(
     windows: List<EnergyWindow>,
     moments: List<TrackMoment>,
-    durationSeconds: Double,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("How the track moves", style = MaterialTheme.typography.titleMedium)
@@ -252,8 +247,8 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
         DashboardCard { Text("Energy timeline isn't available for this track yet.") }
         return
     }
-    selectedIndex = selectedIndex.coerceIn(0, ordered.lastIndex)
-    val selected = ordered[selectedIndex]
+    val activeIndex = selectedIndex.coerceIn(0, ordered.lastIndex)
+    val selected = ordered[activeIndex]
     val primaryColor = MaterialTheme.colorScheme.primary
     val tertiaryColor = MaterialTheme.colorScheme.tertiary
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
@@ -343,7 +338,7 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
                 primaryColor,
                 style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round),
             )
-            val active = points[selectedIndex]
+            val active = points[activeIndex]
             drawLine(
                 tertiaryColor.copy(alpha = 0.9f),
                 Offset(active.x, 0f),
@@ -370,13 +365,13 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(onClick = { selectedIndex = (selectedIndex - 1).coerceAtLeast(0) }, enabled = selectedIndex > 0) {
+            TextButton(onClick = { selectedIndex = (activeIndex - 1).coerceAtLeast(0) }, enabled = activeIndex > 0) {
                 Text("Previous")
             }
-            Text("${selectedIndex + 1} of ${ordered.size}", style = MaterialTheme.typography.labelMedium,
+            Text("${activeIndex + 1} of ${ordered.size}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = { selectedIndex = (selectedIndex + 1).coerceAtMost(ordered.lastIndex) },
-                enabled = selectedIndex < ordered.lastIndex) {
+            TextButton(onClick = { selectedIndex = (activeIndex + 1).coerceAtMost(ordered.lastIndex) },
+                enabled = activeIndex < ordered.lastIndex) {
                 Text("Next")
             }
         }
