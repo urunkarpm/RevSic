@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from revsic_api.audio_analysis import analyze_audio
 from revsic_api.job_store import JobStore
@@ -33,7 +34,7 @@ async def process_next_job(
             store.mark_cancelled(job_id)
         else:
             store.mark_failed(job_id, str(exc))
-    except Exception:
+    except Exception:  # noqa: BLE001 - isolate unexpected analysis failures to this job
         if store.is_cancel_requested(job_id):
             store.mark_cancelled(job_id)
         else:
