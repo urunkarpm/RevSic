@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .features import build_energy_timeline, estimate_tempo_candidates
+from .insights import build_music_insights
 
 PITCH_NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
@@ -262,6 +263,10 @@ def analyze_pcm(path, sample_rate, channels, filename):
     centroid, key = _spectral_features(pcm, sample_rate, channels, decoded_frames)
     sound_profile = _sound_profile_timeline(pcm, sample_rate, channels, decoded_frames, envelope)
     harmonic_fingerprint = _harmonic_fingerprint_timeline(pcm, sample_rate, channels, decoded_frames)
+    energy_timeline = build_energy_timeline(envelope)
+    listening_insights = build_music_insights(
+        energy_timeline, sound_profile, centroid, tempo, tempo_analysis["confidence"]
+    )
     result = {
         "filename": Path(filename).name,
         "audio": {"duration_seconds": round(duration, 3), "sample_rate_hz": sample_rate, "channels": channels},
@@ -269,7 +274,8 @@ def analyze_pcm(path, sample_rate, channels, filename):
         "tempo_confidence": tempo_analysis["confidence"],
         "tempo_candidates": tempo_analysis["candidates"],
         "beat_times_seconds": beats,
-        "energy_timeline": build_energy_timeline(envelope),
+        "energy_timeline": energy_timeline,
+        "listening_insights": listening_insights,
         "sound_profile_timeline": sound_profile,
         "harmonic_fingerprint_timeline": harmonic_fingerprint,
         "key_estimate": key,
