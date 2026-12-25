@@ -6,6 +6,8 @@ import math
 import sys
 from pathlib import Path
 
+from .features import build_energy_timeline
+
 PITCH_NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
 MINOR = (6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
@@ -192,6 +194,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
         "audio": {"duration_seconds": round(duration, 3), "sample_rate_hz": sample_rate, "channels": channels},
         "tempo_bpm": tempo,
         "beat_times_seconds": beats,
+        "energy_timeline": build_energy_timeline(envelope),
         "key_estimate": key,
         "spectral": {"centroid_mean_hz": round(centroid, 2) if centroid is not None else None},
         "loudness": {"rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 2), "rms_mean": round(rms, 6)},
@@ -199,6 +202,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
             "On-device tempo, beat and key values are signal-based estimates.",
             "Key estimation uses sampled spectral chroma and may be inconclusive for complex mixes.",
             "Analysis is computed from the mixed audio, not the original production session.",
+            "The 5-second energy timeline describes measured RMS dynamics; it does not identify sections or instruments.",
         ],
     }
     return json.dumps(result, separators=(",", ":"))
