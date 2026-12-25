@@ -3,44 +3,71 @@ import unittest
 from revsic_local.insights import build_music_insights
 
 
+def energy(values):
+    return [
+        {"start_seconds": index * 5, "end_seconds": (index + 1) * 5,
+         "relative_db": value}
+        for index, value in enumerate(values)
+    ]
+
+
+def profiles(count, *, bass=0.25, body=0.35, presence=0.25, air=0.15, activity=0.08):
+    return [
+        {"start_seconds": index * 5, "end_seconds": (index + 1) * 5,
+         "bass_share": bass, "body_share": body, "presence_share": presence,
+         "air_share": air, "rhythmic_activity": activity}
+        for index in range(count)
+    ]
+
+
 class MusicInsightTests(unittest.TestCase):
-    def test_detects_building_dynamics_from_energy_windows(self):
-        energy = [
-            {"start_seconds": i * 5, "end_seconds": (i + 1) * 5,
-             "relative_db": value}
-            for i, value in enumerate([-8, -7, -6, -3, -2, 0])
-        ]
-        insights = build_music_insights(energy, [], None, None, 0.0)
-        self.assertTrue(any(item["title"] == "The track builds as it goes" for item in insights))
+    def test_detects_sustained_level_rise_only_with_enough_windows(self):
+        result = build_music_insights(energy([-8, -8, -7, -3, -2, -1]), [], None, None, 0.0)
+        self.assertTrue(any(item["title"] == "The measured level rises toward the end" for item in result))
+        short = build_music_insights(energy([-8, -3, -1]), [], None, None, 0.0)
+        self.assertFalse(any(item["category"] == "Dynamics" for item in short))
 
-    def test_detects_low_end_weight_without_claiming_instrument_identity(self):
-        profiles = [
-            {"bass_share": 0.5, "body_share": 0.25, "presence_share": 0.15,
-             "air_share": 0.1, "rhythmic_activity": 0.08}
-            for _ in range(6)
-        ]
-        insights = build_music_insights([], profiles, None, None, 0.0)
-        low_end = next(item for item in insights if item["category"] == "Tonal balance")
-        self.assertIn("below 160 Hz", low_end["detail"])
-        self.assertNotIn("bass guitar", low_end["detail"].lower())
+    def test_reports_relative_frequency_balance_without_instrument_claims(self):
+        result = build_music_insights([], profiles(8, bass=0.5), None, None, 0.0)
+        low = next(item for item in result if item["category"] == "Tonal balance")
+        self.assertIn("50%", low["detail"])
+        self.assertNotIn("bass guitar", low["detail"].lower())
+        self.assertNotIn("kick drum", low["detail"].lower())
 
-    def test_rejects_noisy_missing_metrics_without_crashing(self):
-        self.assertEqual([], build_music_insights([], [], None, None, 0.0))
+    def test_detects_a_change_in_low_frequency_share(self):
+        timeline = profiles(9, bass=0.2)[:3] + profiles(9, bass=0.5)[3:]
+        result = build_music_insights([], timeline, None, None, 0.0)
+        self.assertTrue(any(item["category"] == "Tonal movement" for item in result))
+
+    def test_ignores_sparse_invalid_and_non_numeric_measurements(self):
+        malformed_energy = [
+            {"relative_db": None, "start_seconds": 0, "end_seconds": 5},
+            {"relative_db": "loud", "start_seconds": 5, "end_seconds": 10},
+            None,
+        ]
+        malformed_profiles = [
+            {"bass_share": float("nan"), "body_share": 0.3, "presence_share": 0.2,
+             "air_share": 0.2, "rhythmic_activity": 0.1, "start_seconds": 0, "end_seconds": 5},
+            {"bass_share": 0.5, "body_share": 0.3, "presence_share": 0.2,
+             "air_share": 0.2, "rhythmic_activity": 0.1, "start_seconds": 0, "end_seconds": 5},
+        ]
+        self.assertEqual([], build_music_insights(malformed_energy, malformed_profiles, None, None, 0.0))
+        self.assertEqual([], build_music_insights([], [], float("nan"), float("inf"), None))
+
+    def test_tempo_observation_requires_valid_range_and_confidence(self):
+        valid = build_music_insights([], [], None, 128, 0.8)
+        self.assertEqual("The strongest pulse estimate is fast-moving", valid[0]["title"])
+        for bpm, confidence in [(0, 0.8), (500, 0.8), (120, float("nan")), (120, 0.1)]:
+            self.assertEqual([], build_music_insights([], [], None, bpm, confidence))
 
     def test_confidence_is_bounded_and_output_is_limited(self):
-        energy = [
-            {"start_seconds": i * 5, "end_seconds": (i + 1) * 5,
-             "relative_db": value}
-            for i, value in enumerate([-15, -5, -10, -1, -12, 0, -14, -2, -16])
-        ]
-        profiles = [
-            {"bass_share": 0.48, "body_share": 0.2, "presence_share": 0.2,
-             "air_share": 0.12, "rhythmic_activity": 0.2}
-            for _ in range(9)
-        ]
-        insights = build_music_insights(energy, profiles, 3600, 132, 0.8)
-        self.assertLessEqual(len(insights), 6)
-        self.assertTrue(all(0.0 <= item["confidence"] <= 1.0 for item in insights))
+        result = build_music_insights(
+            energy([-15, -5, -10, -1, -12, 0, -14, -2, -16]),
+            profiles(9, bass=0.48, activity=0.2), 3600, 132, 0.8,
+        )
+        self.assertLessEqual(len(result), 6)
+        self.assertTrue(all(0.0 <= item["confidence"] <= 1.0 for item in result))
+        self.assertTrue(all("probability" not in item for item in result))
 
 
 if __name__ == "__main__":
