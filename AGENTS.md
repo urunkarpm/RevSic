@@ -2,7 +2,7 @@
 
 ## Product
 
-RevSic helps electronic-music listeners and producers reverse-engineer how a track may have been made. It should explain evidence in the audio, not invent certainty about the original production session.
+RevSic helps listeners and producers across genres investigate how a track may have been made. It should explain evidence in the audio, not invent certainty about the original production session.
 
 ## Locked technology decisions
 
@@ -16,7 +16,7 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 ## Product capabilities
 
 - Audio intake from user-provided files and authorised sources.
-- Tempo, beat/onset, meter, key, loudness and section analysis.
+- Tempo, beat/onset, meter, key, loudness, energy timeline and section analysis.
 - Stem separation, rhythm/groove analysis, approximate MIDI/pattern export, arrangement/energy timeline, and evidence-based sound-design explanations.
 - Never claim exact plugins, synths, MIDI or production chain from a mixed recording.
 
@@ -34,8 +34,8 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - Android uses Kotlin + Jetpack Compose and defaults to local analysis; it no longer requires a server to analyse audio.
 - Android MediaExtractor/MediaCodec decodes user-selected media into temporary PCM.
 - Chaquopy embeds Python 3.11 for arm64-v8a devices and x86_64 emulators. The local DSP module uses only Python's standard library.
-- Local analysis calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates and a sampled-chroma key estimate.
+- Local analysis calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates, a sampled-chroma key estimate and a 5-second RMS energy timeline. The timeline is genre-agnostic measurement, not automatic section or instrument recognition.
 - The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
-- The first local vertical slice runs on an IO dispatcher but does not yet use WorkManager; process death can interrupt analysis. Durable background execution, reliable progress, cancellation and restart recovery remain required.
+- WorkManager owns local analysis requests, including persisted input URI, queued/running state, progress and cancellation. Jobs survive activity and process recreation, subject to Android platform limits. Python DSP cancellation remains cooperative because the analysis call is synchronous.
 - Accepted extensions: WAV, MP3, FLAC, M4A and OGG, subject to device codec support.
 - The existing FastAPI/librosa backend and HTTP repository remain for a future opt-in cloud mode. Its local SQLite/filesystem worker is single-process only and is not a public multi-user service.
