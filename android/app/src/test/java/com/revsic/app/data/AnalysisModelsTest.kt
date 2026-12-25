@@ -25,6 +25,8 @@ class AnalysisModelsTest {
                       "channels": 2
                     },
                     "tempo_bpm": 128.0,
+                    "tempo_confidence": 0.91,
+                    "tempo_candidates": [{"bpm": 128.0, "score": 0.91}, {"bpm": 64.0, "score": 0.88}],
                     "beat_times_seconds": [0.5, 1.0, 1.5],
                     "key_estimate": {"label": "F minor", "confidence": 0.72},
                     "spectral": {"centroid_mean_hz": 2200.0},
@@ -45,6 +47,8 @@ class AnalysisModelsTest {
         assertEquals("job-123", job.id)
         assertEquals(AnalysisJobStatus.COMPLETED, job.status)
         assertEquals(128.0, job.result?.tempoBpm)
+        assertEquals(0.91, job.result?.tempoConfidence)
+        assertEquals(2, job.result?.tempoCandidates?.size)
         assertEquals("F minor", job.result?.estimatedKey)
         assertEquals(3, job.result?.beatCandidateCount)
         assertEquals(2, job.result?.energyTimeline?.size)
