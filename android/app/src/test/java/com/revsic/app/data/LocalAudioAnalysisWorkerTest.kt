@@ -3,6 +3,8 @@ package com.revsic.app.data
 import android.app.Application
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -168,6 +170,33 @@ class LocalAudioAnalysisWorkerTest {
         }.exceptionOrNull()
         assertTrue(failure is IOException)
         assertTrue("Temporary PCM must be deleted after failure", !File(context.cacheDir, "revsic-$failureId.pcm").exists())
+
+        val cancellationId = "repository-integration-cancelled"
+        val cancellationRepository = LocalAudioAnalysisRepository(
+            context,
+            mock(android.content.ContentResolver::class.java),
+            object : LocalAudioDecoderPort {
+                override suspend fun decode(uri: Uri, destination: File): DecodedAudio {
+                    destination.writeBytes(byteArrayOf(9, 8, 7, 6))
+                    throw CancellationException("simulated cancellation")
+                }
+            },
+            LocalAudioAnalyzer { _, _, _ -> error("Analyzer must not run after decoder cancellation") },
+        )
+        runBlocking {
+            launch {
+                cancellationRepository.analyzeNow(
+                    Uri.parse("content://revsic.test/fixture"),
+                    cancellationId,
+                    "fixture.wav",
+                    "2026-12-25T00:00:00Z",
+                ) {}
+            }.join()
+        }
+        assertTrue(
+            "Temporary PCM must be deleted after cancellation",
+            !File(context.cacheDir, "revsic-$cancellationId.pcm").exists(),
+        )
     }
 
     private class TestableLocalAudioAnalysisWorker(
