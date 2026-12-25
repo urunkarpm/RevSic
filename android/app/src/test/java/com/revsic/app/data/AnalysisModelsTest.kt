@@ -16,7 +16,7 @@ class AnalysisModelsTest {
               "audio": {"duration_seconds": 180.0, "sample_rate_hz": 44100, "channels": 2},
               "tempo_bpm": 128.0,
               "beat_times_seconds": [0.5, 0.96875],
-              "key_estimate": {"label": "F minor"},
+              "key_estimate": {"label": "F minor", "confidence": 0.72},
               "spectral": {"centroid_mean_hz": 2400.0},
               "loudness": {"rms_dbfs": -12.5}
             }
@@ -32,6 +32,7 @@ class AnalysisModelsTest {
         assertEquals(128.0, result.tempoBpm!!, 0.0)
         assertEquals(2, result.beatCandidateCount)
         assertEquals("F minor", result.estimatedKey)
+        assertEquals(0.72, result.estimatedKeyConfidence!!, 0.0)
         assertEquals(2400.0, result.spectralCentroidMeanHz!!, 0.0)
         assertEquals(-12.5, result.rmsDbfs!!, 0.0)
     }
@@ -46,7 +47,20 @@ class AnalysisModelsTest {
 
         assertNull(result.tempoBpm)
         assertNull(result.estimatedKey)
+        assertNull(result.estimatedKeyConfidence)
         assertEquals(0, result.beatCandidateCount)
+    }
+
+    @Test
+    fun treatsAnInconclusiveKeyEstimateAsUnavailable() {
+        val json = JSONObject(
+            """{"audio":{"duration_seconds":30.0,"sample_rate_hz":48000,"channels":2},"key_estimate":{"label":"Inconclusive","confidence":0.0}}""",
+        )
+
+        val result = AnalysisResult.fromJson(json)
+
+        assertNull(result.estimatedKey)
+        assertEquals(0.0, result.estimatedKeyConfidence!!, 0.0)
     }
 
     @Test
