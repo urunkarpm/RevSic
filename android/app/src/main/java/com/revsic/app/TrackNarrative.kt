@@ -24,13 +24,6 @@ private data class EnergyRun(
     val windows: MutableList<EnergyWindow>,
 )
 
-private data class ProfileRun(
-    val title: String,
-    val explanation: String,
-    val windows: MutableList<SoundProfileWindow>,
-    val strength: Double,
-)
-
 internal fun buildTrackNarrative(
     energyWindows: List<EnergyWindow>,
     soundWindows: List<SoundProfileWindow>,
