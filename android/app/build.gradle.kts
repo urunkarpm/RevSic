@@ -13,7 +13,26 @@ android {
         versionCode = 1
         versionName = "0.2.0"
     }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField(
+            "String",
+            "API_BASE_URL",
+            "\"\${providers.gradleProperty("REVSIC_API_BASE_URL").orElse("https://api.revsic.example").get()}\"",
+        )
+    }
+    buildTypes {
+        getByName("debug") {
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                "\"\${providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL").orElse("http://10.0.2.2:8000").get()}\"",
+            )
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
