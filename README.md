@@ -11,7 +11,7 @@ RevSic is an electronic-music analysis and learning app. Give it an authorised a
 - **API:** FastAPI.
 - **Future web client:** optional; it must use the same backend API and analysis contracts. Android is the first-class client.
 
-See [AGENTS.md](./AGENTS.md) for persistent product and engineering decisions, and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the system design.
+See [AGENTS.md](./AGENTS.md) for persistent product and engineering decisions, [CONTRIBUTING.md](./CONTRIBUTING.md) for the definition of done and local quality gates, and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the system design.
 
 ## Repository layout
 
@@ -34,16 +34,20 @@ pip install -e ".[dev]"
 uvicorn revsic_api.main:app --reload
 ```
 
-The API health endpoint is `GET /health`. Audio analysis endpoints will be added as the processing pipeline is implemented.
+The API health endpoint is `GET /health`. The first real analysis endpoint is `POST /v1/analyze` and accepts a multipart field named `file`. Files up to 50 MB are accepted in WAV, MP3, FLAC, M4A or OGG formats (decoder support depends on local codec availability).
 
 ### Android
 
-Open the `android/` directory in Android Studio and run the app on an emulator or device. A compatible Android SDK and JDK are required.
+Open the `android/` directory in Android Studio and run the app on an emulator. The development client points to `http://10.0.2.2:8000`, which routes the Android emulator to the host machine. For a physical device, change `API_BASE_URL` to the host computer's LAN address. Cleartext HTTP is for local development only; use HTTPS and disable cleartext traffic for deployed builds.
 
-## Analysis roadmap
+## First analysis pass
 
-1. Establish secure audio upload and asynchronous analysis jobs.
-2. Implement signal-level analysis: duration, sample rate, tempo, beats/onsets, key and loudness.
+The API extracts duration, sample rate, channel count, tempo estimate, candidate beat positions, estimated key, mean spectral centroid and RMS loudness. These are estimates/features from the mixed audio, not a reconstruction of the original DAW session.
+
+## Roadmap
+
+1. Add asynchronous jobs and persistent track/analysis resources.
+2. Improve beat tracking, meter and groove estimation.
 3. Add source separation and stem playback.
 4. Reconstruct approximate drum/bass patterns and MIDI.
 5. Add arrangement segmentation and evidence-backed sound-design explanations.
@@ -55,4 +59,4 @@ A YouTube URL can identify a track or link to an authorised player, but it does 
 
 ## Status
 
-This branch establishes the Kotlin/Python project foundation and API health check. It does not yet perform real music analysis.
+The first upload-to-analysis path is implemented in the backend and connected to the Android development UI. GitHub Actions now runs backend lint/tests and an Android debug build on pull requests and pushes to development branches. The first workflow run must pass before this foundation is considered verified. Emulator/device runtime testing remains a separate check.

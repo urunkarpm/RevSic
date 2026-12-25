@@ -5,56 +5,53 @@
 ```text
 Kotlin / Jetpack Compose (Android)
               |
-          HTTPS / JSON
+       multipart audio upload
               |
-       FastAPI application
+       FastAPI POST /v1/analyze
               |
-     Analysis job coordinator
+       Python analysis function
               |
-     Python audio pipeline
-       |      |       |
-    librosa Essentia PyTorch
+      librosa + NumPy features
               |
-       Object storage + DB
+      JSON feature response
 ```
 
 The API is the stable boundary. The Android app owns interaction, playback controls, upload UX and visual presentation. The backend owns decoding, feature extraction, model inference and long-running jobs.
 
 ## Android client
 
-Use Kotlin and Jetpack Compose. Keep presentation, domain and data layers separate:
-- presentation: Compose screens and ViewModels;
-- domain: use cases and client-side models;
-- data: API client, upload handling and repositories.
-
-Use a background-friendly upload flow and never block the UI thread during file IO or playback preparation.
+Use Kotlin and Jetpack Compose. Keep presentation, domain and data layers separate as the app grows. The current thin prototype uses the Android document picker and OkHttp multipart upload. The default API URL `http://10.0.2.2:8000` is for the standard Android emulator only. Physical devices need a reachable host address. Cleartext HTTP is development-only; release builds must use HTTPS and disable cleartext traffic.
 
 ## Python service
 
-FastAPI exposes versioned endpoints and validates incoming requests. Long-running analysis must be executed as background jobs rather than held inside a single HTTP request.
-
-Initial API contract direction:
+FastAPI exposes versioned endpoints:
 - `GET /health` — service health.
-- `POST /v1/tracks` — upload an authorised audio file and create a track resource (planned).
-- `POST /v1/analyses` — enqueue analysis for a track (planned).
-- `GET /v1/analyses/{analysis_id}` — retrieve job status and available results (planned).
+- `POST /v1/analyze` — accepts one multipart `file` upload (50 MB maximum) and returns first-pass audio features.
+- Planned: `POST /v1/tracks`, `POST /v1/analyses` and `GET /v1/analyses/{analysis_id}` for persistent asynchronous jobs.
 
-## Analysis pipeline
+## First analysis pass
 
-Build incrementally:
-1. Decode and validate audio; record duration, sample rate and channel count.
-2. Compute tempo and beat/onset candidates.
-3. Estimate key/chroma and loudness/dynamics.
-4. Segment broad structural sections.
-5. Separate stems when the model is available.
-6. Analyse individual stems for rhythmic and tonal features.
-7. Generate explanations tied to measurable evidence.
+The librosa pipeline reports:
+- duration, sample rate and channel count;
+- tempo estimate and candidate beat timestamps;
+- estimated key using mean chroma and rotated major/minor key profiles;
+- mean spectral centroid (brightness proxy);
+- RMS loudness in dBFS.
 
-Treat BPM/key/section outputs as estimates. Preserve model/version metadata and confidence where possible. Exact source instruments, plugins and MIDI cannot generally be recovered uniquely from a mixed master.
+The estimates are computed from the mixed master. They do not recover the original MIDI, exact drum samples, synthesizer, plugin chain or DAW session. Confidence is limited, especially for short, noisy or heavily mastered material.
+
+## Next engineering steps
+
+1. Run the backend test suite and Android Gradle build; fix integration issues.
+2. Move to asynchronous analysis jobs and progress updates.
+3. Add robust format/codec coverage and file-size limits at ingress.
+4. Improve beat tracking, tempo ambiguity handling, key confidence and meter/groove analysis.
+5. Add source separation, then per-stem analysis.
+6. Add evidence-linked arrangement and sound-design explanations.
 
 ## Data and operations
 
-Use PostgreSQL for users, tracks, analysis jobs and structured results when persistence is introduced. Store large audio/stem objects in object storage, not database rows. Use a queue/worker system (for example Redis-backed workers) for expensive inference. Add authentication, quotas, retention and deletion policies before exposing uploads publicly.
+Use PostgreSQL for users, tracks, analysis jobs and structured results when persistence is introduced. Store large audio/stem objects in object storage, not database rows. Use a queue/worker system for expensive inference. Add authentication, quotas, retention and deletion policies before exposing uploads publicly.
 
 ## Source rights
 
