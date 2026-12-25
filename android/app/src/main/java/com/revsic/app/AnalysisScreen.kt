@@ -112,7 +112,14 @@ private fun AnalysisResults(result: AnalysisResult) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("Analysis results", style = MaterialTheme.typography.headlineSmall)
         MetricCard("Tempo", result.tempoBpm?.let { "%.1f BPM".format(it) } ?: "Inconclusive")
-        MetricCard("Estimated key", result.estimatedKey ?: "Inconclusive")
+        MetricCard(
+            "Estimated key",
+            result.estimatedKey?.let { key ->
+                result.estimatedKeyConfidence?.let { confidence ->
+                    "$key · ${(confidence * 100).toInt()}% confidence"
+                } ?: key
+            } ?: "Inconclusive",
+        )
         MetricCard("Duration", "%.1f seconds".format(result.audio.durationSeconds))
         MetricCard("Beat candidates", result.beatCandidateCount.toString())
         MetricCard("Sample rate", "${result.audio.sampleRateHz} Hz")
