@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
+import com.revsic.app.data.AnalysisApiException
 import com.revsic.app.data.AnalysisResult
 import com.revsic.app.data.AudioAnalysisDataSource
 import com.revsic.app.data.AudioMetadata
@@ -95,6 +96,27 @@ class AnalysisViewModelTest {
     }
 
     @Test
+    fun rateLimitKeepsSavedJobAndRetriesInsteadOfDiscardingIt() = runTest(dispatcher) {
+        val repository = FakeRepository(
+            jobResponses = ArrayDeque(listOf(sampleJob(AnalysisJobStatus.COMPLETED, sampleResult()))),
+            getErrors = ArrayDeque(listOf(AnalysisApiException(429, "Rate limited"))),
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = AnalysisViewModel(repository, savedState)
+        viewModel.openAnalysis(sampleJob(AnalysisJobStatus.RUNNING))
+        runCurrent()
+
+        assertEquals("job-1", savedState.get<String>("active_analysis_job_id"))
+        assertEquals(AnalysisJobStatus.RUNNING, viewModel.uiState.value.activeJob?.status)
+
+        advanceTimeBy(3_000)
+        runCurrent()
+
+        assertEquals(AnalysisJobStatus.COMPLETED, viewModel.uiState.value.activeJob?.status)
+        assertNull(savedState.get<String>("active_analysis_job_id"))
+    }
+
+    @Test
     fun duplicateSubmissionsAreIgnoredWhileUploadIsInProgress() = runTest(dispatcher) {
         val repository = FakeRepository(
             jobResponses = ArrayDeque(listOf(sampleJob(AnalysisJobStatus.COMPLETED, sampleResult()))),
@@ -118,6 +140,7 @@ class AnalysisViewModelTest {
         private val jobResponses: ArrayDeque<AnalysisJob> = ArrayDeque(),
         private val cancelResponse: AnalysisJob = sampleJob(AnalysisJobStatus.CANCELLED),
         private val submitDelayMs: Long = 0,
+        private val getErrors: ArrayDeque<Exception> = ArrayDeque(),
     ) : AudioAnalysisDataSource {
         var submitCount = 0
         var submittedJobId: String? = null
@@ -132,6 +155,7 @@ class AnalysisViewModelTest {
         }
 
         override suspend fun get(jobId: String): AnalysisJob {
+            if (getErrors.isNotEmpty()) throw getErrors.removeFirst()
             lastJob = if (jobResponses.isEmpty()) lastJob else jobResponses.removeFirst()
             return lastJob
         }
