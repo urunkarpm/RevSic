@@ -11,6 +11,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import java.io.IOException
 
 class LocalAudioAnalysisWorker(appContext: Context, params: WorkerParameters) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
@@ -31,7 +32,13 @@ class LocalAudioAnalysisWorker(appContext: Context, params: WorkerParameters) : 
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Audio analysis failed."), KEY_JOB_ID to jobId))
+            val message = error.message ?: "Audio analysis failed."
+            if (AnalysisRetryPolicy.shouldRetry(error, runAttemptCount)) {
+                setProgress(workDataOf(KEY_STAGE to "Temporary read issue — retrying"))
+                Result.retry()
+            } else {
+                Result.failure(workDataOf(KEY_ERROR to message, KEY_JOB_ID to jobId))
+            }
         }
     }
 
