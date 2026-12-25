@@ -31,8 +31,8 @@ class MusicInsightTests(unittest.TestCase):
         result = build_music_insights([], profiles(8, bass=0.5), None, None, 0.0)
         low = next(item for item in result if item["category"] == "Tonal balance")
         self.assertIn("50%", low["detail"])
-        self.assertNotIn("bass guitar", low["detail"].lower())
-        self.assertNotIn("kick drum", low["detail"].lower())
+        self.assertIn("not proof of a bass guitar", low["detail"].lower())
+        self.assertIn("or kick drum", low["detail"].lower())
 
     def test_detects_a_change_in_low_frequency_share(self):
         timeline = profiles(9, bass=0.2)[:3] + profiles(9, bass=0.5)[3:]
@@ -48,7 +48,7 @@ class MusicInsightTests(unittest.TestCase):
         malformed_profiles = [
             {"bass_share": float("nan"), "body_share": 0.3, "presence_share": 0.2,
              "air_share": 0.2, "rhythmic_activity": 0.1, "start_seconds": 0, "end_seconds": 5},
-            {"bass_share": 0.5, "body_share": 0.3, "presence_share": 0.2,
+            {"bass_share": 0.5, "body_share": None, "presence_share": 0.2,
              "air_share": 0.2, "rhythmic_activity": 0.1, "start_seconds": 0, "end_seconds": 5},
         ]
         self.assertEqual([], build_music_insights(malformed_energy, malformed_profiles, None, None, 0.0))
