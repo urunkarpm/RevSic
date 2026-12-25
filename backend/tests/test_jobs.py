@@ -2,6 +2,7 @@ import asyncio
 
 from fastapi.testclient import TestClient
 
+from revsic_api import main
 from revsic_api.job_store import JobStore
 from revsic_api.job_worker import process_next_job
 from revsic_api.main import create_app
@@ -53,8 +54,6 @@ def test_async_upload_rejects_empty_and_unsupported_files(tmp_path) -> None:
 
 
 def test_async_upload_enforces_limit_and_removes_partial_file(tmp_path, monkeypatch) -> None:
-    import revsic_api.main as main
-
     monkeypatch.setattr(main, "MAX_UPLOAD_BYTES", 4)
     with TestClient(create_app(tmp_path, start_worker=False)) as client:
         response = client.post(
