@@ -9,7 +9,8 @@ from statistics import mean
 
 
 def _number(value):
-    return isinstance(value, (int, float)) and math.isfinite(value)
+    # bool is an int subclass in Python, but it is never a valid DSP measure.
+    return not isinstance(value, bool) and isinstance(value, (int, float)) and math.isfinite(value)
 
 
 def _insight(category, title, detail, evidence, start=None, end=None):
@@ -30,6 +31,11 @@ def build_music_insights(energy_timeline, sound_profile_timeline, centroid_hz,
                          tempo_bpm, tempo_confidence):
     """Translate robust, measured features into a small set of listening clues."""
     insights = []
+    # Keep the interpreter resilient when upstream metrics are absent or malformed.
+    energy_timeline = energy_timeline if isinstance(energy_timeline, (list, tuple)) else ()
+    sound_profile_timeline = (
+        sound_profile_timeline if isinstance(sound_profile_timeline, (list, tuple)) else ()
+    )
     energy = [
         point for point in energy_timeline
         if isinstance(point, dict) and _number(point.get("relative_db"))
