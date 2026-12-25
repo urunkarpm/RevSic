@@ -6,6 +6,8 @@ import android.net.Uri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.flow.first
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
@@ -14,7 +16,6 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
-import androidx.work.testing.SynchronousExecutor
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.workDataOf
 import org.junit.Assert.assertEquals
@@ -26,6 +27,8 @@ import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.io.File
 import java.io.IOException
 
@@ -35,6 +38,8 @@ class LocalAudioAnalysisWorkerTest {
     @Test
     fun workManagerExecutesMissingInputFailureAndSuccessfulAnalysisPaths() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        val cancellationStarted = CountDownLatch(1)
+        val cancellationObserved = CountDownLatch(1)
         val runner = object : LocalAudioAnalysisRunner {
             override suspend fun analyzeNow(
                 uri: Uri,
@@ -43,13 +48,31 @@ class LocalAudioAnalysisWorkerTest {
                 createdAt: String,
                 onStage: suspend (String) -> Unit,
             ): AnalysisJob {
+                if (uri.toString() == "content://test/cancel") {
+                    return suspendCancellableCoroutine { continuation ->
+                        cancellationStarted.countDown()
+                        continuation.invokeOnCancellation { cancellationObserved.countDown() }
+                    }
+                }
                 onStage("Saving results")
+                val result = if (uri.toString() == "content://test/invalid-completed") null else AnalysisResult(
+                    filename = filename,
+                    audio = AudioMetadata(durationSeconds = 2.0, sampleRateHz = 44_100, channels = 2),
+                    tempoBpm = 120.0,
+                    beatCandidateCount = 4,
+                    estimatedKey = "C major",
+                    estimatedKeyConfidence = 0.7,
+                    spectralCentroidMeanHz = 1_000.0,
+                    rmsDbfs = -12.0,
+                    energyTimeline = listOf(EnergyWindow(0.0, 2.0, -12.0, 0.0)),
+                    beatTimesSeconds = listOf(0.0, 0.5, 1.0, 1.5),
+                )
                 return AnalysisJob(
                     id = jobId,
                     filename = filename,
                     status = AnalysisJobStatus.COMPLETED,
                     stage = "completed",
-                    result = null,
+                    result = result,
                     error = null,
                     createdAt = createdAt,
                     updatedAt = createdAt,
@@ -66,10 +89,13 @@ class LocalAudioAnalysisWorkerTest {
                     TestableLocalAudioAnalysisWorker(appContext, workerParameters, runner)
                 } else null
         }
+        val workerExecutor = Executors.newCachedThreadPool { runnable ->
+            Thread(runnable, "revsic-work-test").apply { isDaemon = true }
+        }
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder()
-                .setExecutor(SynchronousExecutor())
+                .setExecutor(workerExecutor)
                 .setWorkerFactory(factory)
                 .setMinimumLoggingLevel(android.util.Log.ERROR)
                 .build(),
@@ -78,7 +104,7 @@ class LocalAudioAnalysisWorkerTest {
         val workManager = WorkManager.getInstance(context)
         val missingInputRequest = OneTimeWorkRequestBuilder<LocalAudioAnalysisWorker>().build()
         workManager.enqueue(missingInputRequest).result.get(10, TimeUnit.SECONDS)
-        val missingInput = workManager.getWorkInfoById(missingInputRequest.id).get(10, TimeUnit.SECONDS)
+        val missingInput = awaitState(workManager, missingInputRequest.id, WorkInfo.State.FAILED)
 
         assertNotNull(missingInput)
         assertEquals(WorkInfo.State.FAILED, missingInput!!.state)
@@ -95,12 +121,48 @@ class LocalAudioAnalysisWorkerTest {
             ))
             .build()
         workManager.enqueue(successRequest).result.get(10, TimeUnit.SECONDS)
-        val completed = workManager.getWorkInfoById(successRequest.id).get(10, TimeUnit.SECONDS)
+        val completed = awaitState(workManager, successRequest.id, WorkInfo.State.SUCCEEDED)
 
         assertNotNull(completed)
         assertEquals(WorkInfo.State.SUCCEEDED, completed!!.state)
         assertEquals(successRequest.id.toString(), completed.outputData.getString(LocalAudioAnalysisWorker.KEY_JOB_ID))
         assertTrue(completed.outputData.getBoolean(LocalAudioAnalysisWorker.KEY_RESULT_READY, false))
+
+        val invalidSuccessRequest = OneTimeWorkRequestBuilder<LocalAudioAnalysisWorker>()
+            .setInputData(workDataOf(
+                LocalAudioAnalysisWorker.KEY_URI to "content://test/invalid-completed",
+                LocalAudioAnalysisWorker.KEY_FILENAME to "invalid.wav",
+                LocalAudioAnalysisWorker.KEY_CREATED_AT to "2026-12-25T00:00:00Z",
+            ))
+            .build()
+        workManager.enqueue(invalidSuccessRequest).result.get(10, TimeUnit.SECONDS)
+        val invalidSuccess = awaitState(workManager, invalidSuccessRequest.id, WorkInfo.State.FAILED)
+        assertTrue(
+            invalidSuccess.outputData.getString(LocalAudioAnalysisWorker.KEY_ERROR)
+                ?.contains("valid completed result", ignoreCase = true) == true,
+        )
+        assertTrue(
+            "An invalid completed result must never be advertised as ready",
+            !invalidSuccess.outputData.getBoolean(LocalAudioAnalysisWorker.KEY_RESULT_READY, false),
+        )
+
+        val cancellationRequest = OneTimeWorkRequestBuilder<LocalAudioAnalysisWorker>()
+            .setInputData(workDataOf(
+                LocalAudioAnalysisWorker.KEY_URI to "content://test/cancel",
+                LocalAudioAnalysisWorker.KEY_FILENAME to "cancel.wav",
+                LocalAudioAnalysisWorker.KEY_CREATED_AT to "2026-12-25T00:00:00Z",
+            ))
+            .build()
+        workManager.enqueue(cancellationRequest).result.get(10, TimeUnit.SECONDS)
+        assertTrue("Worker should enter the controlled runner before cancellation", cancellationStarted.await(10, TimeUnit.SECONDS))
+        workManager.cancelWorkById(cancellationRequest.id).result.get(10, TimeUnit.SECONDS)
+        val cancelled = awaitState(workManager, cancellationRequest.id, WorkInfo.State.CANCELLED)
+        assertEquals(WorkInfo.State.CANCELLED, cancelled.state)
+        assertTrue(
+            "WorkManager cancellation must cancel the worker coroutine",
+            cancellationObserved.await(10, TimeUnit.SECONDS),
+        )
+        workerExecutor.shutdownNow()
 
         // Exercise the real repository orchestration and JSON history persistence while
         // substituting only Android's codec boundary and the embedded Python runtime.
@@ -198,6 +260,15 @@ class LocalAudioAnalysisWorkerTest {
             "Temporary PCM must be deleted after cancellation",
             !File(context.cacheDir, "revsic-$cancellationId.pcm").exists(),
         )
+    }
+
+    private fun awaitState(
+        workManager: WorkManager,
+        id: java.util.UUID,
+        expected: WorkInfo.State,
+    ): WorkInfo = runBlocking {
+        workManager.getWorkInfoByIdFlow(id).first { it?.state == expected }
+            ?: error("WorkManager did not reach $expected for $id")
     }
 
     private class TestableLocalAudioAnalysisWorker(
