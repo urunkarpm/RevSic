@@ -27,6 +27,8 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - Keep uploaded audio private, validate file type/size, and define retention/deletion behaviour before production.
 - A YouTube URL does not grant permission to download or extract audio. Do not bypass DRM, access controls or platform protections. Use user uploads or authorised sources.
 - Prefer modular, testable code and document architectural changes here.
+- A change is not complete until the applicable CI gates pass; see `CONTRIBUTING.md` for the definition of done.
+- Cover success, invalid input, boundaries and failure paths with automated tests. Never claim tests/builds passed unless the corresponding run is green.
 
 ## Current implementation status
 - Kotlin Compose Android client can select a local audio file and upload it to the Python API in the development environment.
@@ -35,4 +37,6 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - The API currently analyses in-process via a worker thread. Move expensive analysis to a durable background-job queue before production.
 - The Android development URL is `http://10.0.2.2:8000` for the standard emulator. Replace with HTTPS and disable cleartext traffic for release builds.
 - The previous React/Vite prototype was an experimental branch only; it is not the approved application foundation.
-- Tests/build/runtime have not yet been executed in this environment. Do not claim the path is verified until Python tests and Android build pass.
+- GitHub Actions CI now defines backend lint/tests and Android debug compilation gates. The workflow has been added but its first run has not yet been verified.
+- Upload tests now cover unsupported extensions, empty and oversized files, corrupt audio, the successful response contract, a real synthetic WAV pipeline and sub-second input.
+- Full repository tests, the CI workflow and Android Gradle build remain unverified until a green run is observed. Do not claim the path is verified before then.
