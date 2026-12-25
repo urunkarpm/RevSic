@@ -35,13 +35,15 @@ class AnalysisViewModel(
     private var pollingJob: Job? = null
 
     init {
-        viewModelScope.launch { refreshHistory() }
         savedStateHandle.get<String>(ACTIVE_JOB_ID)?.let(::watch)
     }
 
     fun analyze(uri: Uri) {
         val current = mutableState.value
-        if (current.isUploading || current.activeJob?.status in ACTIVE_STATUSES) return
+        val activeStatus = current.activeJob?.status
+        if (current.isUploading || activeStatus == AnalysisJobStatus.QUEUED ||
+            activeStatus == AnalysisJobStatus.RUNNING
+        ) return
 
         viewModelScope.launch {
             mutableState.update { it.copy(isUploading = true, activeJob = null, error = null) }
@@ -82,8 +84,11 @@ class AnalysisViewModel(
         pollingJob?.cancel()
         savedStateHandle[ACTIVE_JOB_ID] = job.id
         mutableState.update { it.copy(activeJob = job, error = null) }
-        if (job.status in ACTIVE_STATUSES) watch(job.id)
-        else savedStateHandle.remove<String>(ACTIVE_JOB_ID)
+        if (job.status == AnalysisJobStatus.QUEUED || job.status == AnalysisJobStatus.RUNNING) {
+            watch(job.id)
+        } else {
+            savedStateHandle.remove<String>(ACTIVE_JOB_ID)
+        }
     }
 
     fun cancelAnalysis() {
@@ -182,6 +187,5 @@ class AnalysisViewModel(
         private const val ACTIVE_JOB_ID = "active_analysis_job_id"
         private const val POLL_INTERVAL_MS = 1_500L
         private const val MAX_RETRY_DELAY_MS = 15_000L
-        private val ACTIVE_STATUSES = setOf(AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING)
     }
 }
