@@ -209,6 +209,45 @@ def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope)
         })
     return profiles
 
+
+def _harmonic_fingerprint_timeline(path, sample_rate, channels, total_frames):
+    """Create coarse, normalized chroma fingerprints for five-second passages."""
+    window_frames = sample_rate * 5
+    size = 2048
+    step = max(1, sample_rate // 11025)
+    effective_rate = sample_rate / step
+    timeline = []
+    for segment_start in range(0, total_frames, window_frames):
+        segment_end = min(total_frames, segment_start + window_frames)
+        chroma = [0.0] * 12
+        for start in range(segment_start, segment_end, sample_rate):
+            signal = _mono_window(path, start, sample_rate, channels, size)
+            values = [
+                complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
+                for i, x in enumerate(signal)
+            ]
+            spectrum = _fft(values)
+            for index in range(1, size // 2):
+                frequency = index * effective_rate / size
+                if 55 <= frequency <= 2000:
+                    midi = round(69 + 12 * math.log2(frequency / 440.0))
+                    chroma[midi % 12] += abs(spectrum[index])
+        total = sum(chroma)
+        normalized = [round(value / total, 5) if total > 1e-12 else 0.0 for value in chroma]
+        timeline.append({
+            "start_seconds": round(segment_start / sample_rate, 2),
+            "end_seconds": round(segment_end / sample_rate, 2),
+            "chroma": normalized,
+        })
+    return timeline
+
+
+def _cosine_similarity(left, right):
+    numerator = sum(a * b for a, b in zip(left, right))
+    denominator = math.sqrt(sum(a * a for a in left) * sum(b * b for b in right))
+    return numerator / denominator if denominator > 1e-12 else 0.0
+
+
 def analyze_pcm(path, sample_rate, channels, filename):
     pcm = Path(path)
     if sample_rate <= 0 or channels <= 0 or not pcm.exists() or pcm.stat().st_size == 0:
@@ -222,6 +261,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
     tempo, beats, tempo_analysis = _tempo(envelope)
     centroid, key = _spectral_features(pcm, sample_rate, channels, decoded_frames)
     sound_profile = _sound_profile_timeline(pcm, sample_rate, channels, decoded_frames, envelope)
+    harmonic_fingerprint = _harmonic_fingerprint_timeline(pcm, sample_rate, channels, decoded_frames)
     result = {
         "filename": Path(filename).name,
         "audio": {"duration_seconds": round(duration, 3), "sample_rate_hz": sample_rate, "channels": channels},
@@ -231,6 +271,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
         "beat_times_seconds": beats,
         "energy_timeline": build_energy_timeline(envelope),
         "sound_profile_timeline": sound_profile,
+        "harmonic_fingerprint_timeline": harmonic_fingerprint,
         "key_estimate": key,
         "spectral": {"centroid_mean_hz": round(centroid, 2) if centroid is not None else None},
         "loudness": {"rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 2), "rms_mean": round(rms, 6)},
@@ -240,6 +281,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
             "Analysis is computed from the mixed audio, not the original production session.",
             "The 5-second energy timeline describes measured RMS dynamics; it does not identify sections or instruments.",
             "Spectral band shares and envelope activity describe broad mix characteristics, not isolated instruments or stems.",
+            "Harmonic fingerprints compare coarse pitch-class balance; similar fingerprints do not prove a repeated section or melody.",
         ],
     }
     return json.dumps(result, separators=(",", ":"))
