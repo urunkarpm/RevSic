@@ -118,6 +118,54 @@ class AnalysisModelsTest {
     }
 
     @Test
+    fun parsesAndExportsListeningInsightsWithEvidenceStrengthAndRange() {
+        val result = AnalysisResult.fromJson(
+            JSONObject(
+                """
+                {
+                  "filename": "arrangement.wav",
+                  "audio": {"duration_seconds": 60.0, "sample_rate_hz": 48000, "channels": 2},
+                  "listening_insights": [
+                    {"category": "Dynamics", "title": "The measured level rises toward the end",
+                     "detail": "The closing third averages 4 dB above the opening third.",
+                     "confidence": 0.7, "start_seconds": 40.0, "end_seconds": 60.0},
+                    {"category": "Invalid", "title": "Bad interval", "detail": "Should lose its range.",
+                     "confidence": 0.5, "start_seconds": 55.0, "end_seconds": 70.0}
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        assertEquals(2, result.listeningInsights.size)
+        assertEquals(40.0, result.listeningInsights.first().startSeconds)
+        assertNull(result.listeningInsights.last().startSeconds)
+        assertNull(result.listeningInsights.last().endSeconds)
+
+        val exported = result.toEvaluationJson().getJSONArray("listening_insights")
+        assertEquals(2, exported.length())
+        assertEquals(0.7, exported.getJSONObject(0).getDouble("confidence"), 0.0001)
+        assertEquals(40.0, exported.getJSONObject(0).getDouble("start_seconds"), 0.0001)
+    }
+
+    @Test
+    fun olderAnalysisJsonRemainsCompatibleWithoutListeningInsights() {
+        val result = AnalysisResult.fromJson(
+            JSONObject(
+                """
+                {
+                  "filename": "legacy.wav",
+                  "audio": {"duration_seconds": 10.0, "sample_rate_hz": 44100, "channels": 2}
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        assertEquals(emptyList<ListeningInsight>(), result.listeningInsights)
+        assertEquals(0, result.toEvaluationJson().getJSONArray("listening_insights").length())
+    }
+
+    @Test
     fun rejectsMissingRequiredAudioMetadata() {
         assertThrows(IllegalArgumentException::class.java) {
             AnalysisResult.fromJson(JSONObject("""{"filename":"broken.wav"}"""))

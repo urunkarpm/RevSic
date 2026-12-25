@@ -24,6 +24,15 @@ data class HarmonicFingerprintWindow(
     val chroma: List<Double>,
 )
 
+data class ListeningInsight(
+    val category: String,
+    val title: String,
+    val detail: String,
+    val confidence: Double,
+    val startSeconds: Double?,
+    val endSeconds: Double?,
+)
+
 data class SoundProfileWindow(
     val startSeconds: Double,
     val endSeconds: Double,
@@ -49,6 +58,7 @@ data class AnalysisResult(
     val beatTimesSeconds: List<Double> = emptyList(),
     val soundProfileTimeline: List<SoundProfileWindow> = emptyList(),
     val harmonicFingerprintTimeline: List<HarmonicFingerprintWindow> = emptyList(),
+    val listeningInsights: List<ListeningInsight> = emptyList(),
 ) {
     /** Export only derived measurements; source audio is never included. */
     fun toEvaluationJson(): JSONObject = JSONObject()
@@ -88,6 +98,17 @@ data class AnalysisResult(
                     .put("presence_share", window.presenceShare)
                     .put("air_share", window.airShare)
                     .put("rhythmic_activity", window.rhythmicActivity))
+            }
+        })
+        .put("listening_insights", JSONArray().also { array ->
+            listeningInsights.forEach { insight ->
+                array.put(JSONObject()
+                    .put("category", insight.category)
+                    .put("title", insight.title)
+                    .put("detail", insight.detail)
+                    .put("confidence", insight.confidence)
+                    .put("start_seconds", insight.startSeconds ?: JSONObject.NULL)
+                    .put("end_seconds", insight.endSeconds ?: JSONObject.NULL))
             }
         })
         .put("energy_timeline", JSONArray().also { array ->
@@ -196,6 +217,24 @@ data class AnalysisResult(
                     ) add(HarmonicFingerprintWindow(start, end, chroma))
                 }
             }
+            val listeningInsights = buildList {
+                val items = json.optJSONArray("listening_insights") ?: JSONArray()
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val category = item.optString("category").takeIf { it.isNotBlank() } ?: continue
+                    val title = item.optString("title").takeIf { it.isNotBlank() } ?: continue
+                    val detail = item.optString("detail").takeIf { it.isNotBlank() } ?: continue
+                    val confidence = item.optDouble("confidence", Double.NaN)
+                    if (!confidence.isFinite() || confidence !in 0.0..1.0) continue
+                    val rawStart = item.optDouble("start_seconds", Double.NaN)
+                    val rawEnd = item.optDouble("end_seconds", Double.NaN)
+                    val hasValidRange = rawStart.isFinite() && rawEnd.isFinite() &&
+                        rawStart >= 0.0 && rawStart < rawEnd && rawEnd <= duration
+                    val start = rawStart.takeIf { hasValidRange }
+                    val end = rawEnd.takeIf { hasValidRange }
+                    add(ListeningInsight(category, title, detail, confidence, start, end))
+                }
+            }.take(6)
             return AnalysisResult(
                 filename = json.optString("filename", "Audio track"),
                 audio = AudioMetadata(duration, sampleRate, channels),
@@ -211,6 +250,7 @@ data class AnalysisResult(
                 beatTimesSeconds = beatTimes,
                 soundProfileTimeline = soundProfileTimeline,
                 harmonicFingerprintTimeline = harmonicFingerprintTimeline,
+                listeningInsights = listeningInsights,
             )
         }
     }

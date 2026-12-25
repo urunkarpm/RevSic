@@ -27,9 +27,9 @@ internal object RevSicColors {
 }
 
 private val CarbonPulseDark = lightColorScheme(
-    primary = RevSicColors.chartreuse,
-    onPrimary = RevSicColors.carbon,
-    primaryContainer = Color(0xFFE5EDCB),
+    primary = Color(0xFF526D1D),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFD9EBAA),
     onPrimaryContainer = RevSicColors.carbon,
     secondary = RevSicColors.coral,
     onSecondary = RevSicColors.carbon,
