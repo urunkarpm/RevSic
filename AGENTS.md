@@ -34,7 +34,7 @@ RevSic helps listeners and producers across genres investigate how a track may h
 - Android uses Kotlin + Jetpack Compose and defaults to local analysis; it no longer requires a server to analyse audio.
 - Android MediaExtractor/MediaCodec decodes user-selected media into temporary PCM.
 - Chaquopy embeds Python 3.11 for arm64-v8a devices and x86_64 emulators. The local DSP module uses only Python's standard library.
-- Local analysis calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates, a sampled-chroma key estimate and a 5-second RMS energy timeline. The timeline is genre-agnostic measurement, not automatic section or instrument recognition.
+- Local analysis calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates, a sampled-chroma key estimate, a 5-second RMS energy timeline and 5-second spectral-balance/rhythmic-activity profiles. Profiles compare broad frequency-band power shares and short-term envelope activity relative to the track; they are not source separation, vocal detection, or automatic section recognition.
 - The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
 - WorkManager owns local analysis requests, including persisted input URI, queued/running state, progress and cancellation. Jobs survive activity and process recreation, subject to Android platform limits. Python DSP cancellation remains cooperative because the analysis call is synchronous.
 - Accepted extensions: WAV, MP3, FLAC, M4A and OGG, subject to device codec support.
