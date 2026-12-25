@@ -1,0 +1,78 @@
+package com.revsic.app.data
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class AnalysisModelsTest {
+    @Test
+    fun parsesCompletedAnalysisJobAndFeatures() {
+        val job = AnalysisJob.fromJson(
+            JSONObject(
+                """
+                {
+                  "id": "job-123",
+                  "filename": "club-track.flac",
+                  "status": "completed",
+                  "stage": "completed",
+                  "result": {
+                    "filename": "club-track.flac",
+                    "audio": {
+                      "duration_seconds": 42.0,
+                      "sample_rate_hz": 44100,
+                      "channels": 2
+                    },
+                    "tempo_bpm": 128.0,
+                    "beat_times_seconds": [0.5, 1.0, 1.5],
+                    "key_estimate": {"label": "F minor", "confidence": 0.72},
+                    "spectral": {"centroid_mean_hz": 2200.0},
+                    "loudness": {"rms_dbfs": -12.0}
+                  },
+                  "error": null,
+                  "created_at": "2026-12-25T00:00:00Z",
+                  "updated_at": "2026-12-25T00:00:01Z"
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        assertEquals("job-123", job.id)
+        assertEquals(AnalysisJobStatus.COMPLETED, job.status)
+        assertEquals(128.0, job.result?.tempoBpm)
+        assertEquals("F minor", job.result?.estimatedKey)
+        assertEquals(3, job.result?.beatCandidateCount)
+    }
+
+    @Test
+    fun inconclusiveKeyIsNotPresentedAsARealKey() {
+        val result = AnalysisResult.fromJson(
+            JSONObject(
+                """
+                {
+                  "filename": "ambient.wav",
+                  "audio": {
+                    "duration_seconds": 12.0,
+                    "sample_rate_hz": 48000,
+                    "channels": 2
+                  },
+                  "tempo_bpm": null,
+                  "beat_times_seconds": [],
+                  "key_estimate": {"label": "Inconclusive", "confidence": 0.0}
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        assertNull(result.tempoBpm)
+        assertNull(result.estimatedKey)
+    }
+
+    @Test
+    fun rejectsMissingRequiredAudioMetadata() {
+        assertThrows(IllegalArgumentException::class.java) {
+            AnalysisResult.fromJson(JSONObject("""{"filename":"broken.wav"}"""))
+        }
+    }
+}
