@@ -2,6 +2,8 @@ package com.revsic.app
 
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,12 +24,17 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -62,6 +69,13 @@ internal fun AnalysisProgressCard(
     val completed = job.status == AnalysisJobStatus.COMPLETED
     val failed = job.status == AnalysisJobStatus.FAILED
     val stageIndex = analysisStageIndex(job.stage, job.status)
+    val pulseTransition = rememberInfiniteTransition(label = "analysis-progress-pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.62f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
+        label = "analysis-progress-alpha",
+    )
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -133,7 +147,7 @@ internal fun AnalysisProgressCard(
                         val color = when {
                             index < stageIndex -> MaterialTheme.colorScheme.primary
                             index == stageIndex -> MaterialTheme.colorScheme.primary.copy(
-                                alpha = if (reducedMotion) 1f else 0.72f,
+                                alpha = if (reducedMotion) 1f else pulseAlpha,
                             )
                             else -> MaterialTheme.colorScheme.surfaceVariant
                         }
@@ -164,8 +178,8 @@ internal fun AnalysisProgressCard(
 
             AnimatedVisibility(
                 visible = completed,
-                enter = if (reducedMotion) fadeIn(initialAlpha = 1f) else fadeIn() + expandVertically(),
-                exit = if (reducedMotion) fadeOut(targetAlpha = 1f) else fadeOut() + shrinkVertically(),
+                enter = if (reducedMotion) EnterTransition.None else fadeIn() + expandVertically(),
+                exit = if (reducedMotion) ExitTransition.None else fadeOut() + shrinkVertically(),
             ) {
                 Column {
                     Text(
