@@ -44,7 +44,7 @@ The estimates are computed from the mixed master. They do not recover the origin
 
 1. Run the backend test suite and Android Gradle build; fix integration issues.
 2. Move to asynchronous analysis jobs and progress updates.
-3. Add robust format/codec coverage and file-size limits at ingress.
+3. Extend real decoder regression coverage to MP3, M4A and OGG; FLAC and WAV have generated end-to-end CI fixtures.
 4. Improve beat tracking, tempo ambiguity handling, key confidence and meter/groove analysis.
 5. Add source separation, then per-stem analysis.
 6. Add evidence-linked arrangement and sound-design explanations.
