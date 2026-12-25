@@ -2,7 +2,7 @@
 
 **Understand the architecture of sound.**
 
-RevSic is an offline-first electronic-music analysis and learning app. Select an audio file and analyse it on your Android device without an account, server or internet connection.
+RevSic is an offline-first music analysis and learning app for listeners and producers across genres. Select an audio file and analyse it on your Android device without an account, server or internet connection.
 
 ## Approved architecture
 
@@ -25,11 +25,11 @@ AGENTS.md      Persistent project memory and working agreements
 
 ## On-device analysis
 
-The Android app decodes audio using the device's media codecs, writes temporary PCM into app cache, and passes it to a dependency-free Python DSP module. The module calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates and a sampled-chroma key estimate. The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
+The Android app decodes audio using the device's media codecs, writes temporary PCM into app cache, and passes it to a dependency-free Python DSP module. The module calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo candidates, beat candidates, a sampled-chroma key estimate and a five-second energy timeline. The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
 
 The local DSP path is a first implementation and is not numerically equivalent to the server's librosa analysis. Tempo, beats and key are estimates from the mixed master, not a reconstruction of the original DAW session. Actual WAV, MP3, FLAC, M4A and OGG decoding depends on codecs available on the Android device.
 
-The first local slice runs on an IO dispatcher and asks the user to keep the app open. WorkManager-based durable background execution, cancellation, process-death recovery, deeper groove/section analysis and cloud opt-in remain planned.
+WorkManager persists local analysis jobs across activity and process recreation, subject to Android platform limits. Cancellation is cooperative while the embedded Python DSP call is running. The energy timeline reports measured RMS dynamics; it does not claim to identify musical sections or instruments.
 
 ## Optional cloud backend
 
@@ -45,12 +45,12 @@ uvicorn revsic_api.main:app --reload
 
 The API retains `GET /health`, `POST /v1/analyze`, and the asynchronous `/v1/analyses` job API. It uses SQLite and local file storage for development; it is not a public multi-user production service.
 
-## Android build
+## Android validation
 
-Use JDK 17, Android SDK Platform 35, Gradle 8.9 and Python 3.11:
+Use JDK 17, Android SDK Platform 35, Gradle 8.9 and Python 3.11. The CI workflow runs Android unit tests, local DSP Python unit tests, and backend lint/tests. It does not assemble or package APKs:
 
 ```bash
-gradle --no-daemon -p android testDebugUnitTest assembleDebug
+gradle --no-daemon -p android testDebugUnitTest
 ```
 
 Chaquopy currently packages arm64-v8a phones and x86_64 emulators. Physical-device testing is required because decoder support and performance vary by device.
