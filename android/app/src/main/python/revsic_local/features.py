@@ -48,3 +48,72 @@ def build_energy_timeline(
             "relative_db": round(relative_db, 2),
         })
     return timeline
+
+
+
+def estimate_tempo_candidates(
+    rms_envelope: Sequence[float],
+    *,
+    envelope_hz: int = ENVELOPE_HZ,
+    min_bpm: int = 60,
+    max_bpm: int = 200,
+    max_candidates: int = 3,
+) -> dict[str, object]:
+    """Estimate tempo hypotheses from positive RMS changes.
+
+    Candidate scores are normalized autocorrelation values, not calibrated
+    probabilities. Half/double-time interpretations may remain ambiguous.
+    """
+    if envelope_hz <= 0 or min_bpm <= 0 or max_bpm <= min_bpm:
+        raise ValueError("Invalid tempo-analysis bounds.")
+    if max_candidates <= 0:
+        raise ValueError("max_candidates must be positive.")
+    if any(not math.isfinite(value) or value < 0.0 for value in rms_envelope):
+        raise ValueError("RMS envelope values must be finite and non-negative.")
+    if len(rms_envelope) < envelope_hz * 3:
+        return {"tempo_bpm": None, "confidence": 0.0, "candidates": [], "beat_times_seconds": []}
+
+    onset = [max(0.0, rms_envelope[i] - rms_envelope[i - 1]) for i in range(1, len(rms_envelope))]
+    mean = sum(onset) / len(onset)
+    onset = [value - mean for value in onset]
+    minimum_lag = max(1, round(envelope_hz * 60 / max_bpm))
+    maximum_lag = min(len(onset) - 2, round(envelope_hz * 60 / min_bpm))
+    if maximum_lag < minimum_lag:
+        return {"tempo_bpm": None, "confidence": 0.0, "candidates": [], "beat_times_seconds": []}
+
+    scores = []
+    for lag in range(minimum_lag, maximum_lag + 1):
+        left, right = onset[:-lag], onset[lag:]
+        numerator = sum(a * b for a, b in zip(left, right))
+        denominator = math.sqrt(sum(v * v for v in left) * sum(v * v for v in right))
+        score = numerator / denominator if denominator > 1e-12 else 0.0
+        scores.append((score, lag))
+
+    peaks = []
+    for index, (score, _) in enumerate(scores):
+        before = scores[index - 1][0] if index else float("-inf")
+        after = scores[index + 1][0] if index + 1 < len(scores) else float("-inf")
+        if score > 0.0 and score >= before and score >= after:
+            peaks.append((score, scores[index][1]))
+    peaks.sort(reverse=True)
+    if not peaks:
+        return {"tempo_bpm": None, "confidence": 0.0, "candidates": [], "beat_times_seconds": []}
+
+    selected = peaks[:max_candidates]
+    candidates = [{"bpm": round(60.0 * envelope_hz / lag, 2), "score": round(score, 4)}
+                  for score, lag in selected]
+    best_score, best_lag = selected[0]
+    if best_score < 0.1:
+        return {"tempo_bpm": None, "confidence": round(best_score, 4),
+                "candidates": candidates, "beat_times_seconds": []}
+
+    phase_scores = [sum(onset[phase::best_lag]) for phase in range(min(best_lag, len(onset)))]
+    phase = max(range(len(phase_scores)), key=phase_scores.__getitem__)
+    beats = []
+    cursor = phase
+    while cursor < len(rms_envelope) and len(beats) < 1000:
+        beats.append(round(cursor / envelope_hz, 3))
+        cursor += best_lag
+    return {"tempo_bpm": round(60.0 * envelope_hz / best_lag, 2),
+            "confidence": round(best_score, 4), "candidates": candidates,
+            "beat_times_seconds": beats}
