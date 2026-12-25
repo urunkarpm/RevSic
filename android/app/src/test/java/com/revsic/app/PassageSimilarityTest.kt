@@ -13,10 +13,10 @@ class PassageSimilarityTest {
         val harmonic = (0 until 10).map { index ->
             HarmonicFingerprintWindow(index * 5.0, index * 5.0 + 5.0, oneHot(0))
         }
-        val sound = (0 until 7).map { index ->
+        val sound = (0 until 10).map { index ->
             SoundProfileWindow(index * 5.0, index * 5.0 + 5.0, 0.4, 0.3, 0.2, 0.1, 0.08)
         }
-        val energy = (0 until 7).map { index ->
+        val energy = (0 until 10).map { index ->
             EnergyWindow(index * 5.0, index * 5.0 + 5.0, -10.0, -2.0)
         }
 
@@ -44,7 +44,7 @@ class PassageSimilarityTest {
                 oneHot(pitchClass),
             )
         }
-        val sound = (0 until 9).map { index ->
+        val sound = (0 until 10).map { index ->
             SoundProfileWindow(
                 index * 5.0,
                 index * 5.0 + 5.0,
@@ -57,7 +57,7 @@ class PassageSimilarityTest {
 
     @Test
     fun rejectsASequenceWhenTextureAndActivityDisagree() {
-        val harmonic = (0 until 9).map { index ->
+        val harmonic = (0 until 10).map { index ->
             HarmonicFingerprintWindow(index * 5.0, index * 5.0 + 5.0, oneHot(0))
         }
         val sound = (0 until 9).map { index ->
