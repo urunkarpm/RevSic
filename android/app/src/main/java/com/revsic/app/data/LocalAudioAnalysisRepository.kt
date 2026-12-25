@@ -24,8 +24,18 @@ class LocalAudioAnalysisRepository(
     private val historyFile = File(appContext.filesDir, HISTORY_FILENAME)
     private val lock = Any()
 
+    init {
+        appContext.cacheDir.listFiles { file ->
+            file.name.startsWith("revsic-") && file.name.endsWith(".pcm")
+        }?.forEach { it.delete() }
+    }
+
     override suspend fun submit(uri: Uri): AnalysisJob = withContext(Dispatchers.IO) {
         val filename = queryDisplayName(uri)
+        val sourceSize = queryFileSize(uri)
+        require(sourceSize == null || sourceSize in 1..MAX_SOURCE_BYTES) {
+            "Choose an audio file smaller than 50 MB."
+        }
         require(filename.substringAfterLast('.', "").lowercase() in SUPPORTED_EXTENSIONS) {
             "Unsupported file format. Choose WAV, MP3, FLAC, M4A or OGG."
         }
@@ -72,6 +82,14 @@ class LocalAudioAnalysisRepository(
                 "analyze_pcm", pcm.absolutePath, audio.sampleRateHz, audio.channels, filename,
             ).toJava(String::class.java)
         }
+    }
+
+    private fun queryFileSize(uri: Uri): Long? {
+        contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (cursor.moveToFirst() && index >= 0 && !cursor.isNull(index)) return cursor.getLong(index)
+        }
+        return null
     }
 
     private fun queryDisplayName(uri: Uri): String {
@@ -126,6 +144,7 @@ class LocalAudioAnalysisRepository(
     companion object {
         private const val HISTORY_FILENAME = "analysis-history.json"
         private const val MAX_HISTORY_ITEMS = 100
+        private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
         private val SUPPORTED_EXTENSIONS = setOf("wav", "mp3", "flac", "m4a", "ogg")
         private val PYTHON_LOCK = Any()
     }

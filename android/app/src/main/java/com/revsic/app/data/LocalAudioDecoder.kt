@@ -38,7 +38,7 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                     ?: throw IllegalArgumentException("The audio codec could not be identified.")
                 sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
-                duration = inputFormat.getLong(MediaFormat.KEY_DURATION) / 1_000_000.0
+                duration = if (inputFormat.containsKey(MediaFormat.KEY_DURATION)) inputFormat.getLong(MediaFormat.KEY_DURATION) / 1_000_000.0 else 0.0
                 if (duration > 0.0) {
                     require(duration <= MAX_DURATION_SECONDS) {
                         "Choose an audio track between 1 second and 15 minutes long."
