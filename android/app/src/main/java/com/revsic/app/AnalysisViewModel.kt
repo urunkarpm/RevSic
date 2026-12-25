@@ -69,7 +69,23 @@ class AnalysisViewModel(
         viewModelScope.launch {
             try {
                 val history = repository.list()
-                mutableState.update { it.copy(history = history, historyError = null) }
+                val resumable = AnalysisRecovery.findResumable(
+                    history,
+                    savedStateHandle.get<String>(ACTIVE_JOB_ID),
+                )
+                mutableState.update {
+                    it.copy(
+                        history = history,
+                        historyError = null,
+                        activeJob = resumable ?: it.activeJob,
+                    )
+                }
+                if (resumable != null) {
+                    savedStateHandle[ACTIVE_JOB_ID] = resumable.id
+                    if (pollingJob?.isActive != true || mutableState.value.activeJob?.id != resumable.id) {
+                        watch(resumable.id)
+                    }
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
