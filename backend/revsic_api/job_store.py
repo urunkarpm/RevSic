@@ -131,7 +131,8 @@ class JobStore:
 
     def mark_completed(self, job_id: str, result: dict[str, Any]) -> None:
         with self._connect() as connection:
-            connection.execute(
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
                 """
                 UPDATE analysis_jobs
                 SET status = 'completed', stage = 'completed', result_json = ?,
@@ -141,10 +142,22 @@ class JobStore:
                 """,
                 (json.dumps(result, separators=(',', ':')), job_id),
             )
+            if cursor.rowcount == 0:
+                connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = 'cancelled', stage = 'cancelled',
+                        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    WHERE job_id = ? AND status = 'running' AND cancel_requested = 1
+                    """,
+                    (job_id,),
+                )
+            connection.commit()
 
     def mark_failed(self, job_id: str, message: str) -> None:
         with self._connect() as connection:
-            connection.execute(
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
                 """
                 UPDATE analysis_jobs
                 SET status = 'failed', stage = 'failed', error_message = ?,
@@ -153,6 +166,17 @@ class JobStore:
                 """,
                 (message, job_id),
             )
+            if cursor.rowcount == 0:
+                connection.execute(
+                    """
+                    UPDATE analysis_jobs
+                    SET status = 'cancelled', stage = 'cancelled',
+                        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                    WHERE job_id = ? AND status = 'running' AND cancel_requested = 1
+                    """,
+                    (job_id,),
+                )
+            connection.commit()
 
     def mark_cancelled(self, job_id: str) -> None:
         with self._connect() as connection:
