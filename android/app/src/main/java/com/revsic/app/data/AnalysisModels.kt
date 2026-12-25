@@ -30,7 +30,38 @@ data class AnalysisResult(
     val energyTimeline: List<EnergyWindow>,
     val tempoConfidence: Double? = null,
     val tempoCandidates: List<TempoCandidate> = emptyList(),
+    val beatTimesSeconds: List<Double> = emptyList(),
 ) {
+    /** Export only derived measurements; source audio is never included. */
+    fun toEvaluationJson(): JSONObject = JSONObject()
+        .put("schema_version", 1)
+        .put("analysis_source", "revsic_on_device")
+        .put("filename", filename)
+        .put("audio", JSONObject()
+            .put("duration_seconds", audio.durationSeconds)
+            .put("sample_rate_hz", audio.sampleRateHz)
+            .put("channels", audio.channels))
+        .put("tempo_bpm", tempoBpm ?: JSONObject.NULL)
+        .put("tempo_confidence", tempoConfidence ?: JSONObject.NULL)
+        .put("tempo_candidates", JSONArray().also { array ->
+            tempoCandidates.forEach { array.put(JSONObject().put("bpm", it.bpm).put("score", it.score)) }
+        })
+        .put("beat_times_seconds", JSONArray().also { array -> beatTimesSeconds.forEach(array::put) })
+        .put("key_estimate", JSONObject()
+            .put("label", estimatedKey ?: JSONObject.NULL)
+            .put("confidence", estimatedKeyConfidence ?: JSONObject.NULL))
+        .put("spectral", JSONObject().put("centroid_mean_hz", spectralCentroidMeanHz ?: JSONObject.NULL))
+        .put("loudness", JSONObject().put("rms_dbfs", rmsDbfs ?: JSONObject.NULL))
+        .put("energy_timeline", JSONArray().also { array ->
+            energyTimeline.forEach { window ->
+                array.put(JSONObject()
+                    .put("start_seconds", window.startSeconds)
+                    .put("end_seconds", window.endSeconds)
+                    .put("level_dbfs", window.levelDbfs)
+                    .put("relative_db", window.relativeDb))
+            }
+        })
+
     companion object {
         fun fromJson(json: JSONObject): AnalysisResult {
             val audio = requireNotNull(json.optJSONObject("audio")) {
@@ -59,7 +90,14 @@ data class AnalysisResult(
             val rms = json.optJSONObject("loudness")
                 ?.optDouble("rms_dbfs", Double.NaN)
                 ?.takeIf { it.isFinite() }
-            val beats = json.optJSONArray("beat_times_seconds")?.length() ?: 0
+            val rawBeats = json.optJSONArray("beat_times_seconds") ?: JSONArray()
+            val beatTimes = buildList {
+                for (index in 0 until rawBeats.length()) {
+                    val beat = rawBeats.optDouble(index, Double.NaN)
+                    if (beat.isFinite() && beat >= 0.0 && beat <= duration) add(beat)
+                }
+            }.takeIf { it == it.sorted() } ?: emptyList()
+            val beats = rawBeats.length()
             val tempoConfidence = json.optDouble("tempo_confidence", Double.NaN)
                 .takeIf { it.isFinite() && it in 0.0..1.0 }
             val tempoCandidates = buildList {
@@ -99,6 +137,7 @@ data class AnalysisResult(
                 energyTimeline = energyTimeline,
                 tempoConfidence = tempoConfidence,
                 tempoCandidates = tempoCandidates,
+                beatTimesSeconds = beatTimes,
             )
         }
     }
