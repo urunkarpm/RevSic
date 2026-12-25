@@ -87,6 +87,10 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 AnalysisUiState.Uploading -> {
                     CircularProgressIndicator()
                     Text("Uploading and analysing your audio. Keep the app open.")
+                    OutlinedButton(
+                        onClick = viewModel::cancelAnalysis,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Cancel analysis") }
                 }
                 is AnalysisUiState.Failure -> {
                     Text(current.message, color = MaterialTheme.colorScheme.error)
