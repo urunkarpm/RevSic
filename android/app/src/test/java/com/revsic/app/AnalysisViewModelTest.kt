@@ -11,7 +11,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -45,7 +44,8 @@ class AnalysisViewModelTest {
                 listOf(sampleJob(AnalysisJobStatus.QUEUED), completed),
             ),
         )
-        val viewModel = AnalysisViewModel(repository, SavedStateHandle())
+        val savedState = SavedStateHandle()
+        val viewModel = AnalysisViewModel(repository, savedState)
 
         viewModel.analyze(mock(Uri::class.java))
         runCurrent()
@@ -58,7 +58,7 @@ class AnalysisViewModelTest {
 
         assertEquals(AnalysisJobStatus.COMPLETED, viewModel.uiState.value.activeJob?.status)
         assertEquals(sampleResult(), viewModel.uiState.value.activeJob?.result)
-        assertNull(repository.savedStateHandleValue)
+        assertNull(savedState.get<String>("active_analysis_job_id"))
     }
 
     @Test
@@ -81,7 +81,8 @@ class AnalysisViewModelTest {
             jobResponses = ArrayDeque(listOf(sampleJob(AnalysisJobStatus.RUNNING))),
             cancelResponse = sampleJob(AnalysisJobStatus.CANCELLED),
         )
-        val viewModel = AnalysisViewModel(repository, SavedStateHandle())
+        val savedState = SavedStateHandle()
+        val viewModel = AnalysisViewModel(repository, savedState)
         viewModel.openAnalysis(sampleJob(AnalysisJobStatus.RUNNING))
         runCurrent()
 
@@ -89,7 +90,7 @@ class AnalysisViewModelTest {
         runCurrent()
 
         assertEquals(AnalysisJobStatus.CANCELLED, viewModel.uiState.value.activeJob?.status)
-        assertNull(repository.savedStateHandleValue)
+        assertNull(savedState.get<String>("active_analysis_job_id"))
     }
 
     @Test
@@ -113,7 +114,6 @@ class AnalysisViewModelTest {
     ) : AudioAnalysisDataSource {
         var submitCount = 0
         var submittedJobId: String? = null
-        var savedStateHandleValue: String? = null
         private var lastJob = sampleJob(AnalysisJobStatus.QUEUED)
 
         override suspend fun submit(uri: Uri): AnalysisJob {
