@@ -398,10 +398,10 @@ private fun SoundBalanceCard(windows: List<SoundProfileWindow>) {
         "Air" to (air / total).toFloat(),
     )
     val colors = listOf(
-        MaterialTheme.colorScheme.primary,
-        MaterialTheme.colorScheme.secondary,
-        MaterialTheme.colorScheme.tertiary,
-        MaterialTheme.colorScheme.error,
+        RevSicColors.chartreuse,
+        RevSicColors.coral,
+        RevSicColors.cyan,
+        RevSicColors.sonicBlue,
     )
     DashboardCard {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -472,7 +472,7 @@ private fun PassageMap(match: PassageMatch, duration: Double) {
     val safeDuration = duration.coerceAtLeast(1.0)
     val trackColor = MaterialTheme.colorScheme.surfaceVariant
     val firstColor = MaterialTheme.colorScheme.primary
-    val secondColor = MaterialTheme.colorScheme.tertiary
+    val secondColor = RevSicColors.sonicBlue
     Canvas(Modifier.fillMaxWidth().height(54.dp).semantics {
         contentDescription = "Two similar passages mapped across the full track duration."
     }) {
