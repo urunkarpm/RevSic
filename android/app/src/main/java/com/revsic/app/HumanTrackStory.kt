@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.revsic.app.data.AnalysisResult
 import com.revsic.app.data.EnergyWindow
+import com.revsic.app.data.SoundProfileWindow
 import kotlin.math.abs
 
 private data class EnergyChapter(
@@ -38,6 +39,7 @@ internal fun HumanTrackStory(result: AnalysisResult) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         TempoStory(result)
         KeyStory(result)
+        SoundCharacterStory(result.soundProfileTimeline)
 
         if (chapters.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -98,6 +100,90 @@ internal fun HumanTrackStory(result: AnalysisResult) {
             }
         }
     }
+}
+
+
+private data class SoundMoment(
+    val title: String,
+    val detail: String,
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val strength: Double,
+)
+
+@Composable
+private fun SoundCharacterStory(windows: List<SoundProfileWindow>) {
+    val moments = buildSoundMoments(windows)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("What changes in the sound", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "RevSic compares each passage with this track's own overall sound. These are clues about the mix, not isolated instruments.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (moments.isEmpty()) {
+            StoryCard(
+                title = "No standout texture shift",
+                body = "The sampled passages don't show a strong enough change in bass weight, brightness or rhythmic activity to call out confidently.",
+            )
+        } else {
+            moments.forEach { moment ->
+                StoryCard(
+                    title = moment.title,
+                    body = "${formatTrackTime(moment.startSeconds)}–${formatTrackTime(moment.endSeconds)} · ${moment.detail}",
+                )
+            }
+        }
+    }
+}
+
+private fun buildSoundMoments(windows: List<SoundProfileWindow>): List<SoundMoment> {
+    if (windows.size < 3) return emptyList()
+    fun median(values: List<Double>): Double {
+        val sorted = values.sorted()
+        return sorted[sorted.size / 2]
+    }
+    val bassMedian = median(windows.map { it.bassShare })
+    val airMedian = median(windows.map { it.airShare })
+    val presenceMedian = median(windows.map { it.presenceShare })
+    val rhythmMedian = median(windows.map { it.rhythmicActivity })
+    val candidates = mutableListOf<SoundMoment>()
+    windows.forEach { window ->
+        if (window.bassShare - bassMedian >= 0.07) {
+            candidates += SoundMoment(
+                "More low-end weight",
+                "The low-frequency share is noticeably stronger than elsewhere in this track. That can come from bass, kick or other low sounds.",
+                window.startSeconds, window.endSeconds, window.bassShare - bassMedian,
+            )
+        }
+        if (window.airShare - airMedian >= 0.025) {
+            candidates += SoundMoment(
+                "Brighter, airier texture",
+                "There is more high-frequency content than the track's usual level. Listen for brighter percussion, cymbals or effects.",
+                window.startSeconds, window.endSeconds, window.airShare - airMedian,
+            )
+        }
+        if (window.presenceShare - presenceMedian >= 0.06) {
+            candidates += SoundMoment(
+                "More upper-mid detail",
+                "This passage carries more upper-mid energy than the track's typical passage. Several sources can contribute to this range.",
+                window.startSeconds, window.endSeconds, window.presenceShare - presenceMedian,
+            )
+        }
+        if (window.rhythmicActivity >= maxOf(0.025, rhythmMedian * 1.6) &&
+            window.rhythmicActivity - rhythmMedian >= 0.012
+        ) {
+            candidates += SoundMoment(
+                "Busier rhythmic movement",
+                "The short-term level changes more actively here. This may reflect denser percussion or sharper attacks, but it is not a drum transcription.",
+                window.startSeconds, window.endSeconds, window.rhythmicActivity - rhythmMedian,
+            )
+        }
+    }
+    return candidates
+        .sortedByDescending { it.strength }
+        .distinctBy { it.title }
+        .take(3)
 }
 
 @Composable
