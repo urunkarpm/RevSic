@@ -60,6 +60,21 @@ class MusicInsightTests(unittest.TestCase):
         for bpm, confidence in [(0, 0.8), (500, 0.8), (120, float("nan")), (120, 0.1)]:
             self.assertEqual([], build_music_insights([], [], None, bpm, confidence))
 
+    def test_missing_collections_and_boolean_measurements_are_ignored(self):
+        self.assertEqual([], build_music_insights(None, None, None, None, None))
+        boolean_energy = [
+            {"start_seconds": 0, "end_seconds": 5, "relative_db": True}
+        ] * 8
+        boolean_profiles = [
+            {"start_seconds": 0, "end_seconds": 5, "bass_share": True,
+             "body_share": 0.2, "presence_share": 0.2, "air_share": 0.2,
+             "rhythmic_activity": 0.1}
+        ] * 8
+        self.assertEqual(
+            [],
+            build_music_insights(boolean_energy, boolean_profiles, None, None, None),
+        )
+
     def test_confidence_is_bounded_and_output_is_limited(self):
         result = build_music_insights(
             energy([-15, -5, -10, -1, -12, 0, -14, -2, -16]),
