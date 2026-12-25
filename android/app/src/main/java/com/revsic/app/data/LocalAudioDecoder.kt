@@ -6,6 +6,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
@@ -38,7 +39,11 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                 sampleRate = inputFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                 channels = inputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
                 duration = inputFormat.getLong(MediaFormat.KEY_DURATION) / 1_000_000.0
-                require(duration in 1.0..900.0) { "Choose an audio track between 1 second and 15 minutes long." }
+                if (duration > 0.0) {
+                    require(duration <= MAX_DURATION_SECONDS) {
+                        "Choose an audio track between 1 second and 15 minutes long."
+                    }
+                }
                 extractor.selectTrack(track)
                 val decoder = MediaCodec.createDecoderByType(mime)
                 codec = decoder
@@ -74,7 +79,12 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                                 if (buffer != null && info.size > 0) {
                                     buffer.position(info.offset)
                                     buffer.limit(info.offset + info.size)
-                                    writePcm16(buffer.slice().order(ByteOrder.LITTLE_ENDIAN), output, decoder.outputFormat)
+                                    writePcm16(
+                                        buffer.slice().order(ByteOrder.LITTLE_ENDIAN),
+                                        output,
+                                        decoder.outputFormat,
+                                        sampleRate.toLong() * channels * 2L * MAX_DURATION_SECONDS.toLong(),
+                                    )
                                 }
                                 outputEnded = info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                                 decoder.releaseOutputBuffer(outputIndex, false)
@@ -84,6 +94,9 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                     output.fd.sync()
                 }
             }
+        } catch (error: CancellationException) {
+            destination.delete()
+            throw error
         } catch (error: IllegalArgumentException) {
             destination.delete()
             throw error
@@ -100,14 +113,24 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
         require(destination.length() > 0L && sampleRate > 0 && channels > 0) {
             "The audio decoder returned no usable samples."
         }
-        return DecodedAudio(sampleRate, channels, duration)
+        val decodedDuration = destination.length().toDouble() / (sampleRate.toLong() * channels * 2L)
+        require(decodedDuration in 1.0..MAX_DURATION_SECONDS) {
+            "Choose an audio track between 1 second and 15 minutes long."
+        }
+        return DecodedAudio(sampleRate, channels, decodedDuration)
     }
 
-    private fun writePcm16(buffer: ByteBuffer, output: FileOutputStream, format: MediaFormat) {
+    private fun writePcm16(
+        buffer: ByteBuffer,
+        output: FileOutputStream,
+        format: MediaFormat,
+        maxOutputBytes: Long,
+    ) {
         when (format.getInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)) {
             AudioFormat.ENCODING_PCM_16BIT -> {
                 val bytes = ByteArray(buffer.remaining())
                 buffer.get(bytes)
+                ensureCapacity(output, bytes.size, maxOutputBytes)
                 output.write(bytes)
             }
             AudioFormat.ENCODING_PCM_FLOAT -> {
@@ -115,6 +138,7 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                 while (buffer.remaining() >= Float.SIZE_BYTES) {
                     converted.putShort((buffer.float.coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort())
                 }
+                ensureCapacity(output, converted.position(), maxOutputBytes)
                 output.write(converted.array(), 0, converted.position())
             }
             AudioFormat.ENCODING_PCM_8BIT -> {
@@ -122,11 +146,21 @@ internal class LocalAudioDecoder(private val resolver: ContentResolver) {
                 while (buffer.hasRemaining()) {
                     converted.putShort((((buffer.get().toInt() and 0xff) - 128) shl 8).toShort())
                 }
-                output.write(converted.array())
+                ensureCapacity(output, converted.position(), maxOutputBytes)
+                output.write(converted.array(), 0, converted.position())
             }
             else -> throw IllegalArgumentException("This device returned an unsupported decoded audio format.")
         }
     }
 
-    companion object { private const val TIMEOUT_US = 10_000L }
+    private fun ensureCapacity(output: FileOutputStream, additionalBytes: Int, maximumBytes: Long) {
+        require(output.channel.position() + additionalBytes <= maximumBytes) {
+            "Decoded audio exceeds the 15-minute processing limit."
+        }
+    }
+
+    companion object {
+        private const val TIMEOUT_US = 10_000L
+        private const val MAX_DURATION_SECONDS = 900L
+    }
 }
