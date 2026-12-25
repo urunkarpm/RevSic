@@ -102,10 +102,12 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
     }
 
     override suspend fun list(): List<AnalysisJob> = withContext(Dispatchers.IO) {
-        val completed = load()
-        val active = workManager.getWorkInfosByTagFlow(LocalAudioAnalysisWorker.TAG).first()
-            .mapNotNull { info -> runCatching { mapWorkInfo(info) }.getOrNull() }
-        (active + completed).distinctBy { it.id }.sortedByDescending { it.updatedAt }
+        val workInfos = workManager.getWorkInfosByTagFlow(LocalAudioAnalysisWorker.TAG).first()
+        val stored = load()
+        val jobs = workInfos.mapNotNull { info -> runCatching { mapWorkInfo(info) }.getOrNull() }
+        val retainedIds = (stored.map { it.id } + workInfos.filterNot { it.state.isFinished }.map { it.id.toString() }).toSet()
+        pruneMetadata(retainedIds)
+        (jobs + stored).distinctBy { it.id }.sortedByDescending { it.updatedAt }
     }
 
     override suspend fun cancel(jobId: String): AnalysisJob {
@@ -122,6 +124,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
             val remaining = jobs.filterNot { it.first.id == jobId }
             require(remaining.size != jobs.size) { "Analysis not found." }
             writeStoredJobs(remaining)
+            removeMetadata(jobId)
         }
     }
 
@@ -145,7 +148,14 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
             ?: if (status == AnalysisJobStatus.QUEUED) "queued" else status.name.lowercase()
         val error = info.outputData.getString(LocalAudioAnalysisWorker.KEY_ERROR)
         val updatedAt = Instant.now().toString()
-        return AnalysisJob(id, filename, status, stage, null, error, createdAt, updatedAt)
+        val job = AnalysisJob(id, filename, status, stage, null, error, createdAt, updatedAt)
+        if (status.isTerminal) {
+            return load().firstOrNull { it.id == id } ?: job.also {
+                save(it, JSONObject())
+                removeMetadata(id)
+            }
+        }
+        return job
     }
 
     private fun runLocalAnalysis(pcm: File, audio: DecodedAudio, filename: String): String {
@@ -177,17 +187,39 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         synchronized(lock) {
             val root = readMetadataRoot()
             root.put(id, JSONObject().put("filename", filename).put("created_at", createdAt))
-            val temp = File(metadataFile.parentFile, "$JOB_METADATA_FILENAME.tmp")
-            temp.writeText(root.toString())
-            if (!temp.renameTo(metadataFile)) {
-                temp.copyTo(metadataFile, overwrite = true)
-                temp.delete()
-            }
+            writeMetadataRoot(root)
         }
     }
 
     private fun readMetadata(id: String): JSONObject = synchronized(lock) {
         readMetadataRoot().optJSONObject(id) ?: JSONObject()
+    }
+
+    private fun removeMetadata(id: String) = synchronized(lock) {
+        val root = readMetadataRoot()
+        root.remove(id)
+        writeMetadataRoot(root)
+    }
+
+    private fun pruneMetadata(retainedIds: Set<String>) = synchronized(lock) {
+        val root = readMetadataRoot()
+        val iterator = root.keys()
+        val staleIds = mutableListOf<String>()
+        while (iterator.hasNext()) {
+            val id = iterator.next()
+            if (id !in retainedIds) staleIds += id
+        }
+        staleIds.forEach(root::remove)
+        writeMetadataRoot(root)
+    }
+
+    private fun writeMetadataRoot(root: JSONObject) {
+        val temp = File(metadataFile.parentFile, "$JOB_METADATA_FILENAME.tmp")
+        temp.writeText(root.toString())
+        if (!temp.renameTo(metadataFile)) {
+            temp.copyTo(metadataFile, overwrite = true)
+            temp.delete()
+        }
     }
 
     private fun readMetadataRoot(): JSONObject {
@@ -224,8 +256,9 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         jobs.forEach { (job, result) ->
             items.put(JSONObject()
                 .put("id", job.id).put("filename", job.filename)
-                .put("status", "completed").put("stage", "completed")
-                .put("result", result).put("error", JSONObject.NULL)
+                .put("status", job.status.name.lowercase()).put("stage", job.stage)
+                .put("result", if (result.length() > 0) result else JSONObject.NULL)
+                .put("error", job.error ?: JSONObject.NULL)
                 .put("created_at", job.createdAt).put("updated_at", job.updatedAt))
         }
         val temporary = File(historyFile.parentFile, "$HISTORY_FILENAME.tmp")
