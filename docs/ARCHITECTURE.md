@@ -26,7 +26,7 @@ Use Kotlin and Jetpack Compose. Keep presentation, domain and data layers separa
 
 FastAPI exposes versioned endpoints:
 - `GET /health` — service health.
-- `POST /v1/analyze` — accepts one multipart `file` upload (50 MB maximum) and returns first-pass audio features.
+- `POST /v1/analyze` — accepts one multipart `file` upload (50 MB maximum; decoded duration limited to 15 minutes) and returns first-pass audio features.
 - Planned: `POST /v1/tracks`, `POST /v1/analyses` and `GET /v1/analyses/{analysis_id}` for persistent asynchronous jobs.
 
 ## First analysis pass
