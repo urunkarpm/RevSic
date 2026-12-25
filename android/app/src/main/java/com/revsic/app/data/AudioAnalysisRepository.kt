@@ -1,13 +1,14 @@
 package com.revsic.app.data
 
 import android.content.ContentResolver
-import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.MediaType
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -34,8 +35,8 @@ class AudioAnalysisRepository(
         val requestBody = ContentUriRequestBody(
             resolver = contentResolver,
             uri = uri,
-            mediaType = metadata.mimeType?.let(MediaType::parse)
-                ?: MediaType.parse("application/octet-stream")!!,
+            mediaType = metadata.mimeType?.toMediaTypeOrNull()
+                ?: "application/octet-stream".toMediaType(),
             sizeBytes = metadata.sizeBytes,
         )
         val multipart = MultipartBody.Builder()
@@ -125,7 +126,19 @@ class AudioAnalysisRepository(
                 ?: throw IOException("Could not open the selected audio file.")
             input.use { stream ->
                 val source = stream.source()
-                source.use { sink.writeAll(it) }
+                source.use {
+                    val buffer = ByteArray(8 * 1024)
+                    var totalBytes = 0L
+                    while (true) {
+                        val count = it.read(buffer)
+                        if (count == -1) break
+                        totalBytes += count
+                        if (totalBytes > MAX_UPLOAD_BYTES) {
+                            throw IOException("Choose an audio file smaller than 50 MB.")
+                        }
+                        sink.write(buffer, 0, count)
+                    }
+                }
             }
         }
     }
