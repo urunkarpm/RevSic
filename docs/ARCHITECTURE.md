@@ -5,7 +5,7 @@
 ```text
 Kotlin / Jetpack Compose (Android)
               |
-       multipart audio upload
+     bounded multipart upload
               |
        FastAPI POST /v1/analyses
               |
@@ -20,13 +20,17 @@ Kotlin / Jetpack Compose (Android)
        persisted JSON result
               |
        GET job status / result
+              |
+       Android polling + history
 ```
 
-The API is the stable boundary. Android owns interaction, playback controls and upload UX. The backend owns decoding, feature extraction, inference and job lifecycle. The existing synchronous endpoint remains available for compatibility while the Android client is migrated.
+The API is the stable boundary. Android owns file selection, upload, job status, cancellation and history. The backend owns decoding, feature extraction, inference and job lifecycle. The synchronous endpoint remains available for compatibility.
 
 ## Android client
 
-Use Kotlin and Jetpack Compose. Keep presentation, domain and data layers separate. The current Android client still uses the synchronous multipart endpoint. The default API URL `http://10.0.2.2:8000` is for the standard Android emulator only. Physical devices need a reachable host address. Cleartext HTTP is development-only; release builds must use HTTPS and disable cleartext traffic.
+Use Kotlin and Jetpack Compose. The repository streams the selected content URI to `POST /v1/analyses`; it does not load the complete file into memory. The ViewModel polls status, handles transient network failures with bounded backoff, and persists the active job ID through `SavedStateHandle`. On app entry, the client reloads the server-backed history so a job accepted before the app closed can be reopened. Upload cancellation before the API returns a job ID means no server job exists and the upload must be retried.
+
+The UI displays queued/running/terminal states and the server's coarse stage. It deliberately does not fabricate a percentage because the current librosa pipeline does not report reliable intra-analysis progress. The default API URL `http://10.0.2.2:8000` is for the standard Android emulator only. Physical devices need a reachable host address. Cleartext HTTP is permitted only in debug; release builds must use HTTPS.
 
 ## Python service
 
