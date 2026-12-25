@@ -220,7 +220,7 @@ def _harmonic_fingerprint_timeline(path, sample_rate, channels, total_frames):
     for segment_start in range(0, total_frames, window_frames):
         segment_end = min(total_frames, segment_start + window_frames)
         chroma = [0.0] * 12
-        for start in range(segment_start, segment_end, sample_rate):
+        for start in range(segment_start, segment_end, sample_rate * 2):
             signal = _mono_window(path, start, sample_rate, channels, size)
             values = [
                 complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
