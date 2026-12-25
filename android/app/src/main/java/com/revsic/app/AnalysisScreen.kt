@@ -7,6 +7,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -33,10 +36,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -97,63 +106,155 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val activeStatus = state.activeJob?.status
     val activeJobRunning = activeStatus == AnalysisJobStatus.QUEUED || activeStatus == AnalysisJobStatus.RUNNING
 
+    val canStartAnalysis = selectedUri != null && !state.isUploading && !activeJobRunning
+
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
-            Text("RevSic", style = MaterialTheme.typography.displayMedium)
-            Text("Understand the architecture of sound.", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "Analyse a track privately on this device. No server or internet connection required.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-                onClick = { picker.launch(arrayOf("audio/*")) },
-                enabled = !state.isUploading && !activeJobRunning,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(selectedName ?: "Choose audio file") }
-            Button(
-                onClick = { selectedUri?.let(viewModel::analyze) },
-                enabled = selectedUri != null && !state.isUploading && !activeJobRunning,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (state.isUploading) "Analysing on device…" else "Analyse track") }
-
-            if (state.isUploading) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    CircularProgressIndicator()
-                    Text("Analysis runs in the background. You can leave RevSic while it works.")
+            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("RevSic", style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            Box(modifier = Modifier.size(7.dp)) {
+                                Canvas(Modifier.fillMaxSize()) { drawCircle(RevSicColors.chartreuse) }
+                            }
+                            Text("ON-DEVICE", style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("Get closer to the music.", style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground)
+                    Text(
+                        "See how a track moves, what shapes its sound, and which moments are worth another listen.",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            exportError?.let { Text("Export failed: $it", color = MaterialTheme.colorScheme.error) }
-            state.activeJob?.let { job ->
-                AnalysisProgressCard(
-                    job = job,
-                    onCancel = viewModel::cancelAnalysis,
-                ) {
-                    if (job.result != null) {
-                        AnalysisResults(job.result, onExport = exportAnalysis)
+
+            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(15.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("START WITH A TRACK", style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            Text("Listen beneath the surface", style = MaterialTheme.typography.titleLarge)
+                        }
+                        Text("01", style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    WaveformAccent()
+                    if (selectedName != null) {
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surface) {
+                            Row(modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text("♪", color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.titleLarge)
+                                Text(selectedName.orEmpty(), modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                                Text("READY", style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     } else {
-                        Text("The local analysis completed without a readable result.")
+                        Text("Choose an audio file to reveal its energy, texture and recurring patterns.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) },
+                        enabled = !state.isUploading && !activeJobRunning,
+                        modifier = Modifier.fillMaxWidth()) {
+                        Text(if (selectedName == null) "Choose audio file" else "Choose a different file")
+                    }
+                    Button(onClick = { selectedUri?.let(viewModel::analyze) },
+                        enabled = canStartAnalysis,
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp)) {
+                        Text(if (state.isUploading) "Preparing analysis…" else "Analyse track")
+                    }
+                    Text("Private by design · Audio is analysed locally on this device.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+
+            if (state.isUploading) {
+                Card(modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                    Row(modifier = Modifier.padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(25.dp), strokeWidth = 2.5.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text("Preparing your analysis", style = MaterialTheme.typography.titleSmall)
+                            Text("You can leave RevSic while the background job runs.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
             }
+            state.error?.let { InlineNotice(it, isError = true) }
+            exportError?.let { InlineNotice("Export failed: $it", isError = true) }
+            state.activeJob?.let { job ->
+                AnalysisProgressCard(job = job, onCancel = viewModel::cancelAnalysis) {
+                    if (job.result != null) AnalysisResults(job.result, onExport = exportAnalysis)
+                    else InlineNotice("The local analysis completed without a readable result.", isError = true)
+                }
+            }
 
-            Text("Your analyses", style = MaterialTheme.typography.headlineSmall)
-            state.historyError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            if (state.history.isEmpty()) {
-                Text("Your analysis history is stored privately on this device.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
-                state.history.forEach { job ->
-                    HistoryItem(job, onOpen = { viewModel.openAnalysis(job) },
-                        onDelete = { viewModel.deleteAnalysis(job.id) })
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text("Your library", style = MaterialTheme.typography.headlineSmall)
+                        Text(if (state.history.isEmpty()) "Your listening work, kept on this device."
+                            else state.history.size.toString() + " saved analyses",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Text("LOCAL", style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                }
+                state.historyError?.let { InlineNotice(it, isError = true) }
+                if (state.history.isEmpty()) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("Your next deep listen starts here", style = MaterialTheme.typography.titleMedium)
+                            Text("Analysed tracks will appear here, ready to revisit whenever you need them.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                } else {
+                    state.history.forEach { job ->
+                        HistoryItem(job, onOpen = { viewModel.openAnalysis(job) },
+                            onDelete = { viewModel.deleteAnalysis(job.id) })
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
@@ -162,15 +263,78 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
 }
 
 @Composable
+private fun WaveformAccent() {
+    val bars = listOf(0.28f, 0.44f, 0.34f, 0.62f, 0.48f, 0.78f, 0.55f, 0.88f, 0.67f,
+        0.42f, 0.72f, 0.96f, 0.64f, 0.82f, 0.51f, 0.74f, 0.40f, 0.61f,
+        0.86f, 0.57f, 0.76f, 0.46f, 0.66f, 0.35f, 0.54f, 0.30f)
+    Canvas(modifier = Modifier.fillMaxWidth().height(66.dp)
+        .semantics { contentDescription = "Decorative audio waveform" }) {
+        val gap = 4.dp.toPx()
+        val barWidth = (size.width - gap * (bars.size - 1)) / bars.size
+        bars.forEachIndexed { index, level ->
+            val barHeight = size.height * level
+            val color = when {
+                index % 7 == 0 -> RevSicColors.coral
+                index % 5 == 0 -> RevSicColors.cyan
+                else -> RevSicColors.chartreuse
+            }
+            drawRoundRect(color = color.copy(alpha = 0.88f),
+                topLeft = Offset(index * (barWidth + gap), (size.height - barHeight) / 2f),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f))
+        }
+    }
+}
+
+@Composable
+private fun InlineNotice(message: String, isError: Boolean) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        color = if (isError) MaterialTheme.colorScheme.errorContainer
+            else MaterialTheme.colorScheme.surfaceContainer) {
+        Text(message, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
+            color = if (isError) MaterialTheme.colorScheme.onErrorContainer
+                else MaterialTheme.colorScheme.onSurface)
+    }
+}
+
+@Composable
 private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(job.filename, style = MaterialTheme.typography.titleSmall)
-            Text("On-device · " + job.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    job.filename,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                )
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(
+                        job.status.name.lowercase().replaceFirstChar { it.uppercase() },
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onOpen) { Text("Open") }
-                if (job.status.isTerminal) OutlinedButton(onClick = onDelete) { Text("Delete") }
+                Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                    Text("Open analysis")
+                }
+                if (job.status.isTerminal) {
+                    OutlinedButton(onClick = onDelete) { Text("Delete") }
+                }
             }
         }
     }
