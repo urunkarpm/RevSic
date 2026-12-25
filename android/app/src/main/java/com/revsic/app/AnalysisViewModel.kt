@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.revsic.app.data.AnalysisResult
-import com.revsic.app.data.AudioAnalysisRepository
+import com.revsic.app.data.AudioAnalysisDataSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +19,7 @@ sealed interface AnalysisUiState {
 }
 
 class AnalysisViewModel(
-    private val repository: AudioAnalysisRepository,
+    private val repository: AudioAnalysisDataSource,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<AnalysisUiState>(AnalysisUiState.Idle)
     val uiState = mutableState.asStateFlow()
