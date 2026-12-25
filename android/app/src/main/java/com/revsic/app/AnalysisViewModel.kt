@@ -70,20 +70,26 @@ class AnalysisViewModel(
         viewModelScope.launch {
             try {
                 val history = repository.list()
-                val resumable = AnalysisRecovery.findResumable(
-                    history,
-                    savedStateHandle.get<String>(ACTIVE_JOB_ID),
-                )
+                val preferredJobId = savedStateHandle.get<String>(ACTIVE_JOB_ID)
+                val resumable = AnalysisRecovery.findResumable(history, preferredJobId)
+                val restoredTerminalJob = preferredJobId?.let { id ->
+                    history.firstOrNull { it.id == id && it.status.isTerminal }
+                }
                 mutableState.update {
                     it.copy(
                         history = history,
                         historyError = null,
-                        activeJob = resumable ?: it.activeJob,
+                        activeJob = resumable ?: restoredTerminalJob ?: it.activeJob,
                     )
                 }
                 if (resumable != null) {
                     savedStateHandle[ACTIVE_JOB_ID] = resumable.id
                     watch(resumable.id)
+                } else if (preferredJobId != null) {
+                    // The saved ID may outlive WorkManager's job after it reaches a terminal
+                    // state. Keep its persisted result visible, but stop polling stale work.
+                    savedStateHandle.remove<String>(ACTIVE_JOB_ID)
+                    pollingJob?.cancel()
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
