@@ -1,12 +1,11 @@
 name: Build RevSic debug APK
-# PR #26 artifact job is enabled in the base branch CI workflow.
-# Explicitly authorized by the user for this PR revision; source includes Carbon Pulse and reliability updates.
+# Explicitly authorized debug APK build for the current development branch.
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - fix/durable-analysis-retries
+      - test/workmanager-runtime-coverage
 
 permissions:
   contents: read
