@@ -54,3 +54,16 @@ def test_analyze_returns_audio_features(monkeypatch) -> None:
     response = client.post("/v1/analyze", files={"file": ("tone.wav", _wav_bytes(), "audio/wav")})
     assert response.status_code == 200
     assert response.json() == expected
+
+
+def test_real_audio_pipeline_extracts_features() -> None:
+    from revsic_api.audio_analysis import analyze_audio
+
+    result = analyze_audio(_wav_bytes(seconds=4.0), "440hz-tone.wav")
+
+    assert result["audio"]["duration_seconds"] == 4.0
+    assert result["audio"]["sample_rate_hz"] == 22050
+    assert result["audio"]["channels"] == 1
+    assert result["spectral"]["centroid_mean_hz"] > 300
+    assert result["loudness"]["rms_dbfs"] < 0
+    assert "label" in result["key_estimate"]
