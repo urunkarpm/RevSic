@@ -9,6 +9,7 @@ on:
     branches:
       - feat/analysis-json-export
       - feat/sequence-aware-passage-matching
+      - feat/incremental-analysis-ui
     paths:
       - '.github/workflows/build-debug-apk.yml'
       - 'android/**'
