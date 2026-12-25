@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - feat/reference-tempo-evaluation
+      - feat/carbon-pulse-theme
   push:
     branches:
       - feat/analysis-json-export
