@@ -32,7 +32,7 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 
 ## Current implementation status
 - Kotlin Compose Android client can select a local audio file and upload it to the Python API in the development environment.
-- FastAPI exposes `POST /v1/analyze` with a 50 MB limit and supported audio filename extensions.
+- FastAPI exposes `POST /v1/analyze` with a 50 MB upload limit, supported audio filename extensions and a 15-minute decoded-duration limit.
 - The Python pipeline extracts duration, sample rate, channel count, tempo estimate, candidate beat positions, key estimate, spectral centroid and RMS loudness using librosa.
 - The API currently analyses in-process via a worker thread. Move expensive analysis to a durable background-job queue before production.
 - The Android development URL is `http://10.0.2.2:8000` for the standard emulator. Replace with HTTPS and disable cleartext traffic for release builds.
