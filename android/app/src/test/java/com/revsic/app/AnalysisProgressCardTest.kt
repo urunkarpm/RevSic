@@ -11,6 +11,11 @@ class AnalysisProgressCardTest {
     }
 
     @Test
+    fun queuedJobsIgnoreAStaleStageFromAnEarlierAttempt() {
+        assertEquals(-1, analysisStageIndex("Saving results", AnalysisJobStatus.QUEUED))
+    }
+
+    @Test
     fun decodeAndPrepareShareTheFirstMilestone() {
         assertEquals(0, analysisStageIndex("Preparing audio", AnalysisJobStatus.RUNNING))
         assertEquals(0, analysisStageIndex("Decoding audio", AnalysisJobStatus.RUNNING))
