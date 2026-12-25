@@ -8,6 +8,7 @@ on:
   push:
     branches:
       - feat/analysis-json-export
+      - feat/sequence-aware-passage-matching
     paths:
       - '.github/workflows/build-debug-apk.yml'
       - 'android/**'
