@@ -4,7 +4,7 @@ import wave
 import numpy as np
 from fastapi.testclient import TestClient
 
-from revsic_api.main import app
+from revsic_api.main import MAX_UPLOAD_BYTES, app
 
 client = TestClient(app)
 
@@ -31,6 +31,23 @@ def test_analyze_rejects_empty_file() -> None:
     assert response.status_code == 400
 
 
+def test_analyze_rejects_oversized_file() -> None:
+    response = client.post(
+        "/v1/analyze",
+        files={"file": ("track.wav", b"x" * (MAX_UPLOAD_BYTES + 1), "audio/wav")},
+    )
+    assert response.status_code == 413
+
+
+def test_analyze_rejects_corrupt_audio() -> None:
+    response = client.post(
+        "/v1/analyze",
+        files={"file": ("track.wav", b"not a valid wave file", "audio/wav")},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]
+
+
 def test_analyze_returns_audio_features(monkeypatch) -> None:
     from revsic_api import main
 
@@ -51,7 +68,10 @@ def test_analyze_returns_audio_features(monkeypatch) -> None:
         return expected
 
     monkeypatch.setattr(main, "analyze_audio", fake_analysis)
-    response = client.post("/v1/analyze", files={"file": ("tone.wav", _wav_bytes(), "audio/wav")})
+    response = client.post(
+        "/v1/analyze",
+        files={"file": ("tone.wav", _wav_bytes(), "audio/wav")},
+    )
     assert response.status_code == 200
     assert response.json() == expected
 
@@ -67,3 +87,10 @@ def test_real_audio_pipeline_extracts_features() -> None:
     assert result["spectral"]["centroid_mean_hz"] > 300
     assert result["loudness"]["rms_dbfs"] < 0
     assert "label" in result["key_estimate"]
+
+
+def test_audio_analysis_rejects_subsecond_audio() -> None:
+    from revsic_api.audio_analysis import analyze_audio
+
+    with np.testing.assert_raises_regex(ValueError, "at least one second"):
+        analyze_audio(_wav_bytes(seconds=0.5), "short.wav")
