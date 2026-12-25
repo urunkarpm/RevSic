@@ -63,8 +63,18 @@ class MainActivity : ComponentActivity() {
             val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
             if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
         } ?: "track.wav"
+        val size = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+            val index = cursor.getColumnIndex(OpenableColumns.SIZE)
+            if (index >= 0 && cursor.moveToFirst()) cursor.getLong(index) else -1L
+        } ?: -1L
+        if (size > 50L * 1024 * 1024) {
+            throw IllegalStateException("Choose an audio file smaller than 50 MB.")
+        }
         val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
             ?: throw IllegalStateException("Could not read the selected audio file.")
+        if (bytes.size > 50 * 1024 * 1024) {
+            throw IllegalStateException("Choose an audio file smaller than 50 MB.")
+        }
         val mediaType = contentResolver.getType(uri)?.toMediaType()
             ?: "application/octet-stream".toMediaType()
         val multipart = MultipartBody.Builder()
