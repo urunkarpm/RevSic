@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val productionApiBaseUrl = providers.gradleProperty("REVSIC_API_BASE_URL")
+    .orElse("https://api.revsic.example")
+    .get()
+val debugApiBaseUrl = providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL")
+    .orElse("http://10.0.2.2:8000")
+    .get()
+
 android {
     namespace = "com.revsic.app"
     compileSdk = 35
@@ -12,26 +20,16 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.2.0"
+        buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
+    }
+    buildTypes {
+        getByName("debug") {
+            buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"")
+        }
     }
     buildFeatures {
         compose = true
         buildConfig = true
-    }
-    defaultConfig {
-        buildConfigField(
-            "String",
-            "API_BASE_URL",
-            "\"\${providers.gradleProperty("REVSIC_API_BASE_URL").orElse("https://api.revsic.example").get()}\"",
-        )
-    }
-    buildTypes {
-        getByName("debug") {
-            buildConfigField(
-                "String",
-                "API_BASE_URL",
-                "\"\${providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL").orElse("http://10.0.2.2:8000").get()}\"",
-            )
-        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -39,6 +37,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
 }
+
 dependencies {
     val composeBom = platform("androidx.compose:compose-bom:2024.12.01")
     implementation(composeBom)
