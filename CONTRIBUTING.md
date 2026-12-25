@@ -31,7 +31,7 @@ Use JDK 17, Android SDK Platform 35, and Gradle 8.9:
 gradle --no-daemon -p android testDebugUnitTest assembleDebug
 ```
 
-Open the `android/` directory in Android Studio for emulator/device runs. CI verifies JVM tests and compilation; it does not replace runtime testing on an emulator and a physical device.
+Open the `android/` directory in Android Studio for emulator/device runs. CI verifies analysis ViewModel state-transition tests, response-model parsing tests and debug compilation; it does not replace runtime testing on an emulator and a physical device.
 
 The debug variant defaults to `http://10.0.2.2:8000`. Override it for a physical test device with `-PREVSIC_DEBUG_API_BASE_URL=http://YOUR_LAN_HOST:8000`. Configure release builds with `-PREVSIC_API_BASE_URL=https://YOUR_API_HOST`; do not ship the placeholder endpoint.
 
