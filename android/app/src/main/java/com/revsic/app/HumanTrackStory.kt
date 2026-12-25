@@ -116,23 +116,23 @@ private fun SimilarPassageStory(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Passages that feel similar", style = MaterialTheme.typography.titleLarge)
         Text(
-            "RevSic looks for moments where the harmonic balance, broad sound texture and short-term activity line up. This is a similarity clue—not proof of a repeated melody, loop or song section.",
+            "RevSic compares three consecutive five-second windows at a time. It looks for a similar progression in harmonic balance, broad sound texture and short-term activity. This is a similarity clue—not proof of a repeated melody, loop or song section.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         when {
-            harmonic.isEmpty() || sound.isEmpty() -> StoryCard(
+            harmonic.size < 3 || sound.isEmpty() -> StoryCard(
                 title = "Passage comparison unavailable",
                 body = "Reanalyse the track with the current version to calculate the signals needed for passage comparison.",
             )
             matches.isEmpty() -> StoryCard(
                 title = "No convincing return found",
-                body = "No separated passages matched strongly across the measured signals. That does not mean the song has no repeating sections.",
+                body = "No pair of three consecutive passages matched strongly across the measured signals. That does not mean the song has no repeating sections.",
             )
             else -> matches.forEach { match ->
                 StoryCard(
                     title = "A similar musical feel returns",
-                    body = "${formatTrackTime(match.first.startSeconds)}–${formatTrackTime(match.first.endSeconds)} and ${formatTrackTime(match.second.startSeconds)}–${formatTrackTime(match.second.endSeconds)}. The pitch balance, broad frequency mix and short-term activity are alike; listen for whether the arrangement or melody also returns.",
+                    body = "${formatTrackTime(match.firstStartSeconds)}–${formatTrackTime(match.firstEndSeconds)} and ${formatTrackTime(match.secondStartSeconds)}–${formatTrackTime(match.secondEndSeconds)}. The pitch balance, broad frequency mix and short-term activity are alike; listen for whether the arrangement or melody also returns.",
                 )
             }
         }
