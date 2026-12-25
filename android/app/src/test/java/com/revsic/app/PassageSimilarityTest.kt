@@ -10,7 +10,7 @@ import org.junit.Test
 class PassageSimilarityTest {
     @Test
     fun findsReturnsWhenThreeConsecutiveWindowsAgreeAcrossSignals() {
-        val harmonic = (0 until 7).map { index ->
+        val harmonic = (0 until 8).map { index ->
             HarmonicFingerprintWindow(index * 5.0, index * 5.0 + 5.0, oneHot(0))
         }
         val sound = (0 until 7).map { index ->
@@ -32,7 +32,7 @@ class PassageSimilarityTest {
 
     @Test
     fun rejectsAnIsolatedMatchingWindowWithoutASequenceReturn() {
-        val harmonic = (0 until 9).map { index ->
+        val harmonic = (0 until 10).map { index ->
             val pitchClass = when (index) {
                 0, 1, 2, 6 -> 0
                 7, 8 -> 2
