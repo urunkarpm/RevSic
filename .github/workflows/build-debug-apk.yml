@@ -5,6 +5,14 @@ on:
   pull_request:
     branches:
       - feat/reference-tempo-evaluation
+      - feat/carbon-pulse-theme
+  push:
+    branches:
+      - fix/durable-analysis-retries
+    paths:
+      - '.github/workflows/build-debug-apk.yml'
+      - '.github/workflows/build-authorized-apk.yml'
+      - 'android/**'
 
 permissions:
   contents: read
