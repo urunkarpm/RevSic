@@ -14,6 +14,7 @@ data class AnalysisResult(
     val tempoBpm: Double?,
     val beatCandidateCount: Int,
     val estimatedKey: String?,
+    val estimatedKeyConfidence: Double?,
     val spectralCentroidMeanHz: Double?,
     val rmsDbfs: Double?,
 ) {
@@ -32,9 +33,13 @@ data class AnalysisResult(
             val tempo = json.optDouble("tempo_bpm", Double.NaN).takeIf {
                 it.isFinite() && it > 0.0
             }
-            val key = json.optJSONObject("key_estimate")
+            val keyEstimate = json.optJSONObject("key_estimate")
+            val key = keyEstimate
                 ?.optString("label")
-                ?.takeIf { it.isNotBlank() && it != "null" }
+                ?.takeIf { it.isNotBlank() && it != "null" && it != "Inconclusive" }
+            val keyConfidence = keyEstimate
+                ?.optDouble("confidence", Double.NaN)
+                ?.takeIf { it.isFinite() && it in 0.0..1.0 }
             val centroid = json.optJSONObject("spectral")
                 ?.optDouble("centroid_mean_hz", Double.NaN)
                 ?.takeIf { it.isFinite() && it >= 0.0 }
@@ -49,6 +54,7 @@ data class AnalysisResult(
                 tempoBpm = tempo,
                 beatCandidateCount = beats,
                 estimatedKey = key,
+                estimatedKeyConfidence = keyConfidence,
                 spectralCentroidMeanHz = centroid,
                 rmsDbfs = rms,
             )
