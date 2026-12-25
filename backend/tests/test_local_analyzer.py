@@ -4,7 +4,12 @@ import array
 import json
 import math
 
-from revsic_local.analyzer import _estimate_key, _harmonic_fingerprint_timeline, _sound_profile_timeline, analyze_pcm
+from revsic_local.analyzer import (
+    _estimate_key,
+    _harmonic_fingerprint_timeline,
+    _sound_profile_timeline,
+    analyze_pcm,
+)
 
 
 def _write_tone(path, frequency=440.0, sample_rate=22050, duration=3.0, channels=1):
@@ -94,10 +99,11 @@ def test_harmonic_fingerprints_find_matching_pitch_class_passages(tmp_path):
     timeline = _harmonic_fingerprint_timeline(pcm, sample_rate, 1, sample_rate * 11)
     assert len(timeline) == 3
     first, repeated, contrasting = [item["chroma"] for item in timeline]
-    similarity = lambda left, right: (
-        sum(a * b for a, b in zip(left, right)) /
-        math.sqrt(sum(a * a for a in left) * sum(b * b for b in right))
-    )
+    def similarity(left, right):
+        return (
+            sum(a * b for a, b in zip(left, right)) /
+            math.sqrt(sum(a * a for a in left) * sum(b * b for b in right))
+        )
     assert similarity(first, repeated) > 0.98
     assert similarity(first, contrasting) < 0.8
     assert all(len(item["chroma"]) == 12 for item in timeline)
