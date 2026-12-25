@@ -15,6 +15,7 @@ import com.revsic.app.data.AnalysisResult
 import com.revsic.app.data.EnergyWindow
 import com.revsic.app.data.HarmonicFingerprintWindow
 import com.revsic.app.data.SoundProfileWindow
+import kotlin.math.abs
 
 private data class EnergyChapter(
     val title: String,
