@@ -221,6 +221,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
     duration = decoded_frames / sample_rate
     tempo, beats, tempo_analysis = _tempo(envelope)
     centroid, key = _spectral_features(pcm, sample_rate, channels, decoded_frames)
+    sound_profile = _sound_profile_timeline(pcm, sample_rate, channels, decoded_frames, envelope)
     result = {
         "filename": Path(filename).name,
         "audio": {"duration_seconds": round(duration, 3), "sample_rate_hz": sample_rate, "channels": channels},
@@ -229,6 +230,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
         "tempo_candidates": tempo_analysis["candidates"],
         "beat_times_seconds": beats,
         "energy_timeline": build_energy_timeline(envelope),
+        "sound_profile_timeline": sound_profile,
         "key_estimate": key,
         "spectral": {"centroid_mean_hz": round(centroid, 2) if centroid is not None else None},
         "loudness": {"rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 2), "rms_mean": round(rms, 6)},
@@ -237,6 +239,7 @@ def analyze_pcm(path, sample_rate, channels, filename):
             "Key estimation uses sampled spectral chroma and may be inconclusive for complex mixes.",
             "Analysis is computed from the mixed audio, not the original production session.",
             "The 5-second energy timeline describes measured RMS dynamics; it does not identify sections or instruments.",
+            "Spectral band shares and envelope activity describe broad mix characteristics, not isolated instruments or stems.",
         ],
     }
     return json.dumps(result, separators=(",", ":"))
