@@ -97,7 +97,7 @@ data class AnalysisResult(
                     if (beat.isFinite() && beat >= 0.0 && beat <= duration) add(beat)
                 }
             }.takeIf { it == it.sorted() } ?: emptyList()
-            val beats = rawBeats.length()
+            val beats = beatTimes.size
             val tempoConfidence = json.optDouble("tempo_confidence", Double.NaN)
                 .takeIf { it.isFinite() && it in 0.0..1.0 }
             val tempoCandidates = buildList {
