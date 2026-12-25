@@ -25,11 +25,11 @@ AGENTS.md      Persistent project memory and working agreements
 
 ## On-device analysis
 
-The Android app decodes audio using the device's media codecs, writes temporary PCM into app cache, and passes it to a dependency-free Python DSP module. The module calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo hypotheses with a normalized correlation score, beat candidates, a sampled-chroma key estimate and a five-second energy timeline. The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
+The Android app decodes audio using the device's media codecs, writes temporary PCM into app cache, and passes it to a dependency-free Python DSP module. The module calculates duration, sample rate, channels, RMS loudness, spectral centroid, tempo hypotheses with a normalized correlation score, beat candidates, a sampled-chroma key estimate, a five-second energy timeline, and five-second spectral-balance/rhythmic-activity profiles. The last 100 completed results are stored in app-private JSON. Temporary PCM is deleted after each attempt.
 
 The local DSP path is a first implementation and is not numerically equivalent to the server's librosa analysis. Tempo hypotheses, beats and key are estimates from the mixed master. Ambiguous half-time/double-time cases are reported as competing candidates rather than a definitive BPM. The tempo score is not a probability. Tempo, beats and key are estimates from the mixed master, not a reconstruction of the original DAW session. Actual WAV, MP3, FLAC, M4A and OGG decoding depends on codecs available on the Android device.
 
-WorkManager persists local analysis jobs across activity and process recreation, subject to Android platform limits. Cancellation is cooperative while the embedded Python DSP call is running. The energy timeline reports measured RMS dynamics; it does not claim to identify musical sections or instruments.
+WorkManager persists local analysis jobs across activity and process recreation, subject to Android platform limits. Cancellation is cooperative while the embedded Python DSP call is running. The energy timeline reports measured RMS dynamics. Sound profiles compare low-end, body, upper-mid and high-frequency power shares plus short-term envelope activity across five-second passages. They describe broad mix characteristics; they do not isolate instruments, identify vocals, or prove musical sections.
 
 ## Optional cloud backend
 
