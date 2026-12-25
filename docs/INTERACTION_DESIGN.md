@@ -31,5 +31,10 @@ The Open UI reference pages include recording links and sampled frame observatio
 - [x] Touch path uses visible Material buttons; no gesture-only controls.
 - [x] Keyboard path uses native focusable Compose buttons with standard activation.
 - [x] Reduced-motion path disables the pulse and content expansion/fade.
-- [ ] Run Android unit tests and debug build in CI.
+- [ ] Run Android unit tests in CI.
 - [ ] Verify on a physical Android device with touch, hardware keyboard, and Android's Remove animations setting.
+- [ ] Review the linked reference recordings when they are accessible.
+
+## Build policy
+
+CI runs Android unit tests and backend checks only. APK assembly and artifact generation are intentionally excluded from automated workflows. Build an APK only when the user explicitly requests one.
