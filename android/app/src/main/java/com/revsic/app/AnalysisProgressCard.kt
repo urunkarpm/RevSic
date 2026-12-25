@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,13 +69,7 @@ internal fun AnalysisProgressCard(
     val completed = job.status == AnalysisJobStatus.COMPLETED
     val failed = job.status == AnalysisJobStatus.FAILED
     val stageIndex = analysisStageIndex(job.stage, job.status)
-    val pulseTransition = rememberInfiniteTransition(label = "analysis-progress-pulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.62f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
-        label = "analysis-progress-alpha",
-    )
+    val pulseAlpha = rememberAnalysisPulse(active && !reducedMotion)
 
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -91,7 +86,7 @@ internal fun AnalysisProgressCard(
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        active -> CircularProgressIndicator(
+                        active && !reducedMotion -> CircularProgressIndicator(
                             modifier = Modifier
                                 .size(28.dp)
                                 .semantics {
@@ -99,6 +94,18 @@ internal fun AnalysisProgressCard(
                                 },
                             strokeWidth = 2.5.dp,
                         )
+                        active -> Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .border(2.dp, MaterialTheme.colorScheme.outline, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(MaterialTheme.colorScheme.primary, CircleShape),
+                            )
+                        }
                         completed -> Text(
                             "✓",
                             color = MaterialTheme.colorScheme.primary,
@@ -159,7 +166,8 @@ internal fun AnalysisProgressCard(
                     }
                 }
                 Text(
-                    job.stage.ifBlank { "Waiting for an analysis worker" },
+                    if (job.status == AnalysisJobStatus.QUEUED) "Waiting for an analysis worker"
+                    else job.stage.ifBlank { "Preparing audio" },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -234,4 +242,17 @@ private fun statusLabel(status: AnalysisJobStatus): String = when (status) {
     AnalysisJobStatus.FAILED -> "Analysis failed"
     AnalysisJobStatus.CANCELLED -> "Analysis cancelled"
     AnalysisJobStatus.UNKNOWN -> "Status unavailable"
+}
+
+@Composable
+private fun rememberAnalysisPulse(enabled: Boolean): Float {
+    if (!enabled) return 1f
+    val transition = rememberInfiniteTransition(label = "analysis-progress-pulse")
+    val alpha by transition.animateFloat(
+        initialValue = 0.62f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(1_100), RepeatMode.Reverse),
+        label = "analysis-progress-alpha",
+    )
+    return alpha
 }
