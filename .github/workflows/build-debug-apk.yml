@@ -2,6 +2,9 @@ name: Build RevSic debug APK
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - feat/reference-tempo-evaluation
   push:
     branches:
       - feat/analysis-json-export
