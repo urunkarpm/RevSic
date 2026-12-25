@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -150,11 +155,75 @@ private fun AnalysisResults(result: AnalysisResult) {
         MetricCard("Spectral centroid",
             result.spectralCentroidMeanHz?.let { "%.0f Hz".format(it) } ?: "Unavailable")
         MetricCard("RMS loudness", result.rmsDbfs?.let { "%.1f dBFS".format(it) } ?: "Unavailable")
+        EnergyTimeline(result)
         Text(
             "On-device estimates are calculated from the mixed audio. They are not recovered MIDI or original production-session data.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+
+@Composable
+private fun EnergyTimeline(result: AnalysisResult) {
+    val windows = result.energyTimeline
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Energy over time", style = MaterialTheme.typography.titleMedium)
+        if (windows.isEmpty()) {
+            Text("Energy timeline unavailable", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(104.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .semantics {
+                        contentDescription = "Energy timeline with " + windows.size +
+                            " five-second windows. " + windows.joinToString {
+                                it.startSeconds.toInt().toString() + " to " +
+                                    it.endSeconds.toInt().toString() + " seconds: " +
+                                    it.levelDbfs + " dBFS"
+                            }
+                    },
+            ) {
+                val slotWidth = size.width / windows.size
+                windows.forEachIndexed { index, window ->
+                    val amplitude = Math.pow(10.0, window.relativeDb / 20.0)
+                        .toFloat().coerceIn(0.025f, 1f)
+                    val barHeight = size.height * amplitude
+                    drawRoundRect(
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        topLeft = androidx.compose.ui.geometry.Offset(
+                            x = index * slotWidth + slotWidth * 0.14f,
+                            y = size.height - barHeight,
+                        ),
+                        size = androidx.compose.ui.geometry.Size(
+                            width = (slotWidth * 0.72f).coerceAtLeast(1f),
+                            height = barHeight,
+                        ),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(5.dp.toPx()),
+                    )
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("0:00", style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "%d:%02d".format(
+                        result.audio.durationSeconds.toInt() / 60,
+                        result.audio.durationSeconds.toInt() % 60,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text(
+                "Five-second RMS windows · bar height shows level relative to the loudest window",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 
