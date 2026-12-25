@@ -24,10 +24,6 @@ internal fun HumanTrackStory(result: AnalysisResult) {
     )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        TempoStory(result)
-        KeyStory(result)
-        SimilarPassageStory(result.harmonicFingerprintTimeline, result.soundProfileTimeline, result.energyTimeline)
-
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("The track at a glance", style = MaterialTheme.typography.titleLarge)
             StoryCard(title = "Overall character", body = narrative.overview)
@@ -46,10 +42,11 @@ internal fun HumanTrackStory(result: AnalysisResult) {
                 )
             }
         }
+        TempoStory(result)
+        KeyStory(result)
+        SimilarPassageStory(result.harmonicFingerprintTimeline, result.soundProfileTimeline, result.energyTimeline)
     }
 }
-
-
 
 @Composable
 private fun SimilarPassageStory(
