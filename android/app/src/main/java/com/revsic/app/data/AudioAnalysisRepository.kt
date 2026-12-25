@@ -3,6 +3,7 @@ package com.revsic.app.data
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.revsic.app.BuildConfig
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -144,7 +145,7 @@ class AudioAnalysisRepository(
     }
 
     companion object {
-        private const val API_BASE_URL = "http://10.0.2.2:8000"
+        private const val API_BASE_URL = BuildConfig.API_BASE_URL
         private const val MAX_UPLOAD_BYTES = 50L * 1024 * 1024
         private val SUPPORTED_EXTENSIONS = setOf("wav", "mp3", "flac", "m4a", "ogg")
 
