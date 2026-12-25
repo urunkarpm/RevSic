@@ -10,6 +10,7 @@ import kotlin.math.sqrt
 private const val SEQUENCE_LENGTH = 3
 private const val MIN_PASSAGE_GAP_SECONDS = 20.0
 private const val CONTIGUITY_TOLERANCE_SECONDS = 1.0
+private const val MIN_WINDOW_DURATION_SECONDS = 4.5
 private const val MIN_WINDOW_SIMILARITY = 0.84
 private const val MIN_SEQUENCE_SIMILARITY = 0.90
 
@@ -28,7 +29,9 @@ internal fun findSimilarPassages(
     sound: List<SoundProfileWindow>,
     energy: List<EnergyWindow>,
 ): List<PassageMatch> {
-    val ordered = harmonic.sortedBy { it.startSeconds }
+    val ordered = harmonic
+        .filter { it.endSeconds - it.startSeconds >= MIN_WINDOW_DURATION_SECONDS }
+        .sortedBy { it.startSeconds }
     val sequences = contiguousSequences(ordered)
     if (sequences.size < 2 || sound.isEmpty()) return emptyList()
 
