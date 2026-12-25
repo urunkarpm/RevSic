@@ -23,9 +23,28 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-class LocalAudioAnalysisRepository(context: Context, private val contentResolver: ContentResolver) : AudioAnalysisDataSource {
+internal interface LocalAudioDecoderPort {
+    suspend fun decode(uri: Uri, destination: File): DecodedAudio
+}
+
+internal fun interface LocalAudioAnalyzer {
+    fun analyze(pcm: File, audio: DecodedAudio, filename: String): String
+}
+
+class LocalAudioAnalysisRepository internal constructor(
+    context: Context,
+    private val contentResolver: ContentResolver,
+    private val decoder: LocalAudioDecoderPort,
+    private val analyzer: LocalAudioAnalyzer,
+) : AudioAnalysisDataSource {
+    constructor(context: Context, contentResolver: ContentResolver) : this(
+        context,
+        contentResolver,
+        LocalAudioDecoder(contentResolver),
+        ChaquopyLocalAudioAnalyzer(context.applicationContext),
+    )
+
     private val appContext = context.applicationContext
-    private val decoder = LocalAudioDecoder(contentResolver)
     private val historyStore = AnalysisJobHistoryStore(File(appContext.filesDir, HISTORY_FILENAME))
     private val metadataFile = File(appContext.filesDir, JOB_METADATA_FILENAME)
     private val lock = Any()
@@ -77,7 +96,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         try {
             val decoded = decoder.decode(uri, pcm)
             onStage("Analysing signal")
-            val json = runLocalAnalysis(pcm, decoded, filename)
+            val json = analyzer.analyze(pcm, decoded, filename)
             val result = AnalysisResult.fromJson(JSONObject(json))
             onStage("Saving results")
             val now = Instant.now().toString()
@@ -162,15 +181,6 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         return job
     }
 
-    private fun runLocalAnalysis(pcm: File, audio: DecodedAudio, filename: String): String {
-        synchronized(PYTHON_LOCK) {
-            if (!Python.isStarted()) Python.start(AndroidPlatform(appContext))
-            return Python.getInstance().getModule("revsic_local.analyzer").callAttr(
-                "analyze_pcm", pcm.absolutePath, audio.sampleRateHz, audio.channels, filename,
-            ).toJava(String::class.java)
-        }
-    }
-
     private fun queryFileSize(uri: Uri): Long? {
         contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.SIZE)
@@ -243,6 +253,18 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
         private const val STALE_PCM_AGE_MS = 24L * 60 * 60 * 1000
         private val SUPPORTED_EXTENSIONS = setOf("wav", "mp3", "flac", "m4a", "ogg")
-        private val PYTHON_LOCK = Any()
+    }
+}
+
+private class ChaquopyLocalAudioAnalyzer(private val appContext: Context) : LocalAudioAnalyzer {
+    override fun analyze(pcm: File, audio: DecodedAudio, filename: String): String = synchronized(PYTHON_LOCK) {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(appContext))
+        Python.getInstance().getModule("revsic_local.analyzer").callAttr(
+            "analyze_pcm", pcm.absolutePath, audio.sampleRateHz, audio.channels, filename,
+        ).toJava(String::class.java)
+    }
+
+    private companion object {
+        val PYTHON_LOCK = Any()
     }
 }
