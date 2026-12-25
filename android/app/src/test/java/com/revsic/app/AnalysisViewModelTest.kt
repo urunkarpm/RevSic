@@ -101,6 +101,27 @@ class AnalysisViewModelTest {
     }
 
     @Test
+    fun refreshHistoryClearsActiveJobWhenSavedJobIsNoLongerRetained() = runTest(dispatcher) {
+        val running = sampleJob(AnalysisJobStatus.RUNNING)
+        val repository = FakeRepository(
+            jobResponses = ArrayDeque(listOf(running)),
+            initialHistory = listOf(running),
+        )
+        val savedState = SavedStateHandle()
+        val viewModel = AnalysisViewModel(repository, savedState)
+        viewModel.openAnalysis(running)
+        runCurrent()
+        assertEquals("job-1", savedState.get<String>("active_analysis_job_id"))
+
+        repository.history = emptyList()
+        viewModel.refreshHistory()
+        runCurrent()
+
+        assertNull(viewModel.uiState.value.activeJob)
+        assertNull(savedState.get<String>("active_analysis_job_id"))
+    }
+
+    @Test
     fun cancelRequestStopsPollingWhenServerConfirmsCancellation() = runTest(dispatcher) {
         val repository = FakeRepository(
             jobResponses = ArrayDeque(listOf(sampleJob(AnalysisJobStatus.RUNNING))),
@@ -168,7 +189,7 @@ class AnalysisViewModelTest {
     ) : AudioAnalysisDataSource {
         var submitCount = 0
         var submittedJobId: String? = null
-        var history: List<AnalysisJob> = initialHistory
+        var history: List<AnalysisJob>? = initialHistory.takeIf { it.isNotEmpty() }
         private var lastJob = sampleJob(AnalysisJobStatus.QUEUED)
 
         override suspend fun submit(uri: Uri): AnalysisJob {
@@ -185,7 +206,7 @@ class AnalysisViewModelTest {
             return lastJob
         }
 
-        override suspend fun list(): List<AnalysisJob> = history.ifEmpty { listOf(lastJob) }
+        override suspend fun list(): List<AnalysisJob> = history ?: listOf(lastJob)
 
         override suspend fun cancel(jobId: String): AnalysisJob {
             lastJob = cancelResponse
