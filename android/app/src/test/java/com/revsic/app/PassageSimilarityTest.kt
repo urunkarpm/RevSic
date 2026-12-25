@@ -60,7 +60,7 @@ class PassageSimilarityTest {
         val harmonic = (0 until 10).map { index ->
             HarmonicFingerprintWindow(index * 5.0, index * 5.0 + 5.0, oneHot(0))
         }
-        val sound = (0 until 9).map { index ->
+        val sound = (0 until 10).map { index ->
             if (index >= 6) {
                 SoundProfileWindow(index * 5.0, index * 5.0 + 5.0, 0.0, 0.0, 0.0, 1.0, 0.9)
             } else {
