@@ -38,5 +38,5 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - The Android development URL is `http://10.0.2.2:8000` for the standard emulator. Replace with HTTPS and disable cleartext traffic for release builds.
 - The previous React/Vite prototype was an experimental branch only; it is not the approved application foundation.
 - GitHub Actions CI now defines backend lint/tests and Android debug compilation gates. The workflow has been added but its first run has not yet been verified.
-- Upload tests now cover unsupported extensions, empty and oversized files, corrupt audio, the successful response contract, a real synthetic WAV pipeline and sub-second input.
+- Upload tests cover unsupported extensions, empty and oversized files, corrupt audio, the successful response contract, real WAV and FLAC decode pipelines, a FLAC-extension/non-FLAC-payload rejection case and sub-second input. The FLAC fixture is generated in-test with libsndfile, so no copyrighted sample is stored in the repository.
 - Full repository tests, the CI workflow and Android Gradle build remain unverified until a green run is observed. Do not claim the path is verified before then.
