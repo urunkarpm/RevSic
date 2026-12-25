@@ -168,7 +168,6 @@ def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope)
     for segment_start in range(0, total_frames, window_frames):
         segment_end = min(total_frames, segment_start + window_frames)
         band_power = [0.0, 0.0, 0.0, 0.0]
-        frames_sampled = 0
         for start in range(segment_start, segment_end, sample_rate):
             signal = _mono_window(path, start, sample_rate, channels, size)
             values = [
@@ -188,7 +187,6 @@ def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope)
                     band_power[2] += power
                 elif frequency <= 8000:
                     band_power[3] += power
-            frames_sampled += 1
         total_power = sum(band_power)
         shares = [value / total_power if total_power > 1e-12 else 0.0 for value in band_power]
         first_bucket = segment_start // max(1, sample_rate // 100)
