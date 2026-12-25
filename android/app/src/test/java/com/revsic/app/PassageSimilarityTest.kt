@@ -71,6 +71,22 @@ class PassageSimilarityTest {
         assertTrue(findSimilarPassages(harmonic, sound, emptyList()).isEmpty())
     }
 
+
+    @Test
+    fun ignoresShortFinalWindowWhenBuildingPassageSequences() {
+        val starts = listOf(0.0, 5.0, 10.0, 35.0, 40.0, 45.0)
+        val harmonic = starts.mapIndexed { index, start ->
+            val end = if (index == starts.lastIndex) 47.0 else start + 5.0
+            HarmonicFingerprintWindow(start, end, oneHot(0))
+        }
+        val sound = starts.mapIndexed { index, start ->
+            val end = if (index == starts.lastIndex) 47.0 else start + 5.0
+            SoundProfileWindow(start, end, 0.4, 0.3, 0.2, 0.1, 0.08)
+        }
+
+        assertTrue(findSimilarPassages(harmonic, sound, emptyList()).isEmpty())
+    }
+
     private fun oneHot(index: Int): List<Double> =
         List(12) { bin -> if (bin == index) 1.0 else 0.0 }
 }
