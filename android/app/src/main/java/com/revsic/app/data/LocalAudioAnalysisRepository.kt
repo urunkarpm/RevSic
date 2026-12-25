@@ -150,7 +150,11 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         val updatedAt = Instant.now().toString()
         val job = AnalysisJob(id, filename, status, stage, null, error, createdAt, updatedAt)
         if (status.isTerminal) {
-            return load().firstOrNull { it.id == id } ?: job.also {
+            load().firstOrNull { it.id == id }?.let { return it }
+            if (metadata.length() == 0) {
+                throw IOException("This local analysis is no longer available.")
+            }
+            return job.also {
                 save(it, JSONObject())
                 removeMetadata(id)
             }
