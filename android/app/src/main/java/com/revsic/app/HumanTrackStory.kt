@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.revsic.app.data.AnalysisResult
 import com.revsic.app.data.EnergyWindow
+import com.revsic.app.data.HarmonicFingerprintWindow
 import com.revsic.app.data.SoundProfileWindow
 import kotlin.math.abs
 
@@ -40,6 +41,7 @@ internal fun HumanTrackStory(result: AnalysisResult) {
         TempoStory(result)
         KeyStory(result)
         SoundCharacterStory(result.soundProfileTimeline)
+        SimilarPassageStory(result.harmonicFingerprintTimeline)
 
         if (chapters.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -147,7 +149,7 @@ private fun findSimilarPassages(windows: List<HarmonicFingerprintWindow>): List<
             val left = windows[leftIndex]
             val right = windows[rightIndex]
             if (right.startSeconds - left.endSeconds < 20.0) continue
-            val dot = left.chroma.zip(right.chroma).sumOf { (a, b) -> a * b }
+            val dot = left.chroma.zip(right.chroma).sumOf { pair -> pair.first * pair.second }
             val leftNorm = kotlin.math.sqrt(left.chroma.sumOf { it * it })
             val rightNorm = kotlin.math.sqrt(right.chroma.sumOf { it * it })
             val similarity = if (leftNorm > 1e-9 && rightNorm > 1e-9) {
