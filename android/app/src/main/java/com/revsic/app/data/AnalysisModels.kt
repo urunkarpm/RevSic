@@ -1,0 +1,133 @@
+package com.revsic.app.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+data class AudioMetadata(
+    val durationSeconds: Double,
+    val sampleRateHz: Int,
+    val channels: Int,
+)
+
+data class AnalysisResult(
+    val filename: String,
+    val audio: AudioMetadata,
+    val tempoBpm: Double?,
+    val beatCandidateCount: Int,
+    val estimatedKey: String?,
+    val estimatedKeyConfidence: Double?,
+    val spectralCentroidMeanHz: Double?,
+    val rmsDbfs: Double?,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): AnalysisResult {
+            val audio = requireNotNull(json.optJSONObject("audio")) {
+                "The server returned an incomplete analysis result."
+            }
+            val duration = audio.optDouble("duration_seconds", Double.NaN)
+            val sampleRate = audio.optInt("sample_rate_hz", -1)
+            val channels = audio.optInt("channels", -1)
+            require(duration.isFinite() && duration > 0.0 && sampleRate > 0 && channels > 0) {
+                "The server returned invalid audio metadata."
+            }
+
+            val tempo = json.optDouble("tempo_bpm", Double.NaN).takeIf {
+                it.isFinite() && it > 0.0
+            }
+            val keyEstimate = json.optJSONObject("key_estimate")
+            val key = keyEstimate
+                ?.optString("label")
+                ?.takeIf { it.isNotBlank() && it != "null" && it != "Inconclusive" }
+            val keyConfidence = keyEstimate
+                ?.optDouble("confidence", Double.NaN)
+                ?.takeIf { it.isFinite() && it in 0.0..1.0 }
+            val centroid = json.optJSONObject("spectral")
+                ?.optDouble("centroid_mean_hz", Double.NaN)
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+            val rms = json.optJSONObject("loudness")
+                ?.optDouble("rms_dbfs", Double.NaN)
+                ?.takeIf { it.isFinite() }
+            val beats = json.optJSONArray("beat_times_seconds")?.length() ?: 0
+
+            return AnalysisResult(
+                filename = json.optString("filename", "Audio track"),
+                audio = AudioMetadata(duration, sampleRate, channels),
+                tempoBpm = tempo,
+                beatCandidateCount = beats,
+                estimatedKey = key,
+                estimatedKeyConfidence = keyConfidence,
+                spectralCentroidMeanHz = centroid,
+                rmsDbfs = rms,
+            )
+        }
+    }
+}
+
+enum class AnalysisJobStatus {
+    QUEUED,
+    RUNNING,
+    COMPLETED,
+    FAILED,
+    CANCELLED,
+    UNKNOWN;
+
+    val isTerminal: Boolean
+        get() = this in setOf(COMPLETED, FAILED, CANCELLED)
+
+    companion object {
+        fun fromApi(value: String): AnalysisJobStatus = when (value.lowercase()) {
+            "queued" -> QUEUED
+            "running" -> RUNNING
+            "completed" -> COMPLETED
+            "failed" -> FAILED
+            "cancelled" -> CANCELLED
+            else -> UNKNOWN
+        }
+    }
+}
+
+data class AnalysisJob(
+    val id: String,
+    val filename: String,
+    val status: AnalysisJobStatus,
+    val stage: String,
+    val result: AnalysisResult?,
+    val error: String?,
+    val createdAt: String,
+    val updatedAt: String,
+) {
+    companion object {
+        fun fromJson(json: JSONObject): AnalysisJob {
+            val id = json.optString("id")
+            require(id.isNotBlank() && id != "null") { "The server returned an invalid analysis ID." }
+            val resultJson = json.optJSONObject("result")
+            return AnalysisJob(
+                id = id,
+                filename = json.optString("filename", "Audio track"),
+                status = AnalysisJobStatus.fromApi(json.optString("status")),
+                stage = json.optString("stage"),
+                result = resultJson?.let(AnalysisResult::fromJson),
+                error = json.optString("error").takeIf { it.isNotBlank() && it != "null" },
+                createdAt = json.optString("created_at"),
+                updatedAt = json.optString("updated_at"),
+            )
+        }
+
+        fun listFromJson(json: JSONObject): List<AnalysisJob> {
+            val items = requireNotNull(json.optJSONArray("items")) {
+                "The server returned an invalid analysis history."
+            }
+            return buildList(items.length()) {
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    add(fromJson(item))
+                }
+            }
+        }
+    }
+}
+
+class AnalysisApiException(
+    val statusCode: Int,
+    message: String,
+) : java.io.IOException(message)
