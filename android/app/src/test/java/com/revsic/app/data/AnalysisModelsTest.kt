@@ -51,6 +51,7 @@ class AnalysisModelsTest {
         assertEquals(2, job.result?.tempoCandidates?.size)
         assertEquals("F minor", job.result?.estimatedKey)
         assertEquals(3, job.result?.beatCandidateCount)
+        assertEquals(listOf(0.5, 1.0, 1.5), job.result?.beatTimesSeconds)
         assertEquals(2, job.result?.energyTimeline?.size)
         assertEquals(-6.0, job.result?.energyTimeline?.get(1)?.relativeDb)
     }
@@ -77,6 +78,31 @@ class AnalysisModelsTest {
 
         assertNull(result.tempoBpm)
         assertNull(result.estimatedKey)
+        assertEquals(emptyList<Double>(), result.beatTimesSeconds)
+    }
+
+    @Test
+    fun exportedJsonRetainsBeatGridAndContainsNoAudioPayload() {
+        val result = AnalysisResult.fromJson(
+            JSONObject(
+                """
+                {
+                  "filename": "reference.wav",
+                  "audio": {"duration_seconds": 4.0, "sample_rate_hz": 44100, "channels": 2},
+                  "tempo_bpm": 120.0,
+                  "beat_times_seconds": [0.25, 0.75, 1.25],
+                  "tempo_candidates": [{"bpm": 120.0, "score": 0.8}]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val exported = result.toEvaluationJson()
+        assertEquals(120.0, exported.getDouble("tempo_bpm"))
+        assertEquals(3, exported.getJSONArray("beat_times_seconds").length())
+        assertEquals(0.75, exported.getJSONArray("beat_times_seconds").getDouble(1))
+        assertEquals("revsic_on_device", exported.getString("analysis_source"))
+        assertEquals(false, exported.has("audio_data"))
     }
 
     @Test
