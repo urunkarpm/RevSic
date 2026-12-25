@@ -28,6 +28,13 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
     private val lock = Any()
     private val workManager = WorkManager.getInstance(appContext)
 
+    init {
+        val staleBefore = System.currentTimeMillis() - STALE_PCM_AGE_MS
+        appContext.cacheDir.listFiles { file ->
+            file.name.startsWith("revsic-") && file.name.endsWith(".pcm") && file.lastModified() < staleBefore
+        }?.forEach { it.delete() }
+    }
+
     override suspend fun submit(uri: Uri): AnalysisJob = withContext(Dispatchers.IO) {
         val filename = queryDisplayName(uri)
         val sourceSize = queryFileSize(uri)
@@ -208,6 +215,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         private const val HISTORY_FILENAME = "analysis-history.json"
         private const val MAX_HISTORY_ITEMS = 100
         private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
+        private const val STALE_PCM_AGE_MS = 24L * 60 * 60 * 1000
         private val SUPPORTED_EXTENSIONS = setOf("wav", "mp3", "flac", "m4a", "ogg")
         private val PYTHON_LOCK = Any()
     }
