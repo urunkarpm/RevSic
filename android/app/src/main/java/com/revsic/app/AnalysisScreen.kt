@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -47,8 +48,8 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
-    var exportResult by mutableStateOf<AnalysisResult?>(null)
-    var exportError by mutableStateOf<String?>(null)
+    var exportResult by remember { mutableStateOf<AnalysisResult?>(null) }
+    var exportError by remember { mutableStateOf<String?>(null) }
 
     val exportLauncher = rememberLauncherForActivityResult(CreateDocument("application/json")) { uri ->
         val result = exportResult
