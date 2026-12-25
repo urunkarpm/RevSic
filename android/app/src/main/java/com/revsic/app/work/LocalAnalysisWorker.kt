@@ -9,7 +9,6 @@ import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
-import com.revsic.app.R
 import com.revsic.app.data.LocalAudioAnalysisRepository
 import kotlinx.coroutines.CancellationException
 
