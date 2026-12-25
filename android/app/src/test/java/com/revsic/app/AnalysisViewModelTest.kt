@@ -109,6 +109,7 @@ class AnalysisViewModelTest {
         tempoBpm = 128.0,
         beatCandidateCount = 4,
         estimatedKey = "F minor",
+        estimatedKeyConfidence = 0.72,
         spectralCentroidMeanHz = 2200.0,
         rmsDbfs = -12.0,
     )
