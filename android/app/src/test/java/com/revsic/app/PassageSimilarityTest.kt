@@ -10,7 +10,7 @@ import org.junit.Test
 class PassageSimilarityTest {
     @Test
     fun findsReturnsWhenThreeConsecutiveWindowsAgreeAcrossSignals() {
-        val harmonic = (0 until 8).map { index ->
+        val harmonic = (0 until 10).map { index ->
             HarmonicFingerprintWindow(index * 5.0, index * 5.0 + 5.0, oneHot(0))
         }
         val sound = (0 until 7).map { index ->
@@ -25,8 +25,8 @@ class PassageSimilarityTest {
         assertTrue(matches.isNotEmpty())
         assertEquals(0.0, matches.first().firstStartSeconds, 0.0)
         assertEquals(15.0, matches.first().firstEndSeconds, 0.0)
-        assertEquals(25.0, matches.first().secondStartSeconds, 0.0)
-        assertEquals(40.0, matches.first().secondEndSeconds, 0.0)
+        assertEquals(35.0, matches.first().secondStartSeconds, 0.0)
+        assertEquals(50.0, matches.first().secondEndSeconds, 0.0)
         assertTrue(matches.first().similarity >= 0.90)
     }
 
