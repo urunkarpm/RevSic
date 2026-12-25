@@ -47,6 +47,18 @@ class TrackNarrativeTest {
     }
 
     @Test
+    fun ignoresVeryShortFinalWindowThatCouldFakeAnOutroDrop() {
+        val energy = (0 until 6).map { index ->
+            EnergyWindow(index * 5.0, index * 5.0 + 5.0, -8.0, 0.0)
+        } + EnergyWindow(30.0, 31.42, -49.0, -41.0)
+
+        val narrative = buildTrackNarrative(energy, emptyList(), 31.42)
+
+        assertTrue(narrative.overview.contains("fairly consistent"))
+        assertTrue(narrative.moments.isEmpty())
+    }
+
+    @Test
     fun reportsInsufficientDataWithoutInventingAStory() {
         val narrative = buildTrackNarrative(emptyList(), emptyList(), 0.0)
 
