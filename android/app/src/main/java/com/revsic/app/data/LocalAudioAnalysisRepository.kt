@@ -24,7 +24,7 @@ import java.util.UUID
 class LocalAudioAnalysisRepository(context: Context, private val contentResolver: ContentResolver) : AudioAnalysisDataSource {
     private val appContext = context.applicationContext
     private val decoder = LocalAudioDecoder(contentResolver)
-    private val historyFile = File(appContext.filesDir, HISTORY_FILENAME)
+    private val historyStore = AnalysisJobHistoryStore(File(appContext.filesDir, HISTORY_FILENAME))
     private val metadataFile = File(appContext.filesDir, JOB_METADATA_FILENAME)
     private val lock = Any()
     private val workManager = WorkManager.getInstance(appContext)
@@ -120,10 +120,7 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
 
     override suspend fun delete(jobId: String) = withContext(Dispatchers.IO) {
         synchronized(lock) {
-            val jobs = readStoredJobs()
-            val remaining = jobs.filterNot { it.first.id == jobId }
-            require(remaining.size != jobs.size) { "Analysis not found." }
-            writeStoredJobs(remaining)
+            historyStore.delete(jobId)
             removeMetadata(jobId)
         }
     }
@@ -231,50 +228,12 @@ class LocalAudioAnalysisRepository(context: Context, private val contentResolver
         return runCatching { JSONObject(metadataFile.readText()) }.getOrElse { JSONObject() }
     }
 
-    private fun save(job: AnalysisJob, result: JSONObject) {
-        synchronized(lock) {
-            val jobs = readStoredJobs().toMutableList()
-            jobs.add(0, job to result)
-            writeStoredJobs(jobs.take(MAX_HISTORY_ITEMS))
-        }
-    }
+    private fun save(job: AnalysisJob, result: JSONObject) = historyStore.save(job, result)
 
-    private fun load(): List<AnalysisJob> = synchronized(lock) { readStoredJobs().map { it.first } }
+    private fun load(): List<AnalysisJob> = historyStore.load()
 
-    private fun readStoredJobs(): List<Pair<AnalysisJob, JSONObject>> {
-        if (!historyFile.exists()) return emptyList()
-        val items = runCatching { JSONArray(historyFile.readText()) }.getOrElse { JSONArray() }
-        return buildList {
-            for (index in 0 until items.length()) {
-                val item = items.optJSONObject(index) ?: continue
-                runCatching {
-                    val job = AnalysisJob.fromJson(item)
-                    add(job to (item.optJSONObject("result") ?: JSONObject()))
-                }
-            }
-        }
-    }
-
-    private fun writeStoredJobs(jobs: List<Pair<AnalysisJob, JSONObject>>) {
-        val items = JSONArray()
-        jobs.forEach { (job, result) ->
-            items.put(JSONObject()
-                .put("id", job.id).put("filename", job.filename)
-                .put("status", job.status.name.lowercase()).put("stage", job.stage)
-                .put("result", if (result.length() > 0) result else JSONObject.NULL)
-                .put("error", job.error ?: JSONObject.NULL)
-                .put("created_at", job.createdAt).put("updated_at", job.updatedAt))
-        }
-        val temporary = File(historyFile.parentFile, "$HISTORY_FILENAME.tmp")
-        temporary.writeText(items.toString())
-        if (!temporary.renameTo(historyFile)) {
-            temporary.copyTo(historyFile, overwrite = true)
-            temporary.delete()
-        }
-    }
 
     companion object {
-        private const val HISTORY_FILENAME = "analysis-history.json"
         private const val JOB_METADATA_FILENAME = "analysis-jobs.json"
         private const val MAX_HISTORY_ITEMS = 100
         private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
