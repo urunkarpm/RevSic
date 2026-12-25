@@ -159,7 +159,7 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = onOpen) { Text("Open") }
-                if (job.status == AnalysisJobStatus.COMPLETED) OutlinedButton(onClick = onDelete) { Text("Delete") }
+                if (job.status.isTerminal) OutlinedButton(onClick = onDelete) { Text("Delete") }
             }
         }
     }
