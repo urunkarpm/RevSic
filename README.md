@@ -11,7 +11,7 @@ RevSic is an electronic-music analysis and learning app. Give it an authorised a
 - **API:** FastAPI.
 - **Future web client:** optional; it must use the same backend API and analysis contracts. Android is the first-class client.
 
-See [AGENTS.md](./AGENTS.md) for persistent product and engineering decisions, and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the system design.
+See [AGENTS.md](./AGENTS.md) for persistent product and engineering decisions, [CONTRIBUTING.md](./CONTRIBUTING.md) for the definition of done and local quality gates, and [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) for the system design.
 
 ## Repository layout
 
@@ -59,4 +59,4 @@ A YouTube URL can identify a track or link to an authorised player, but it does 
 
 ## Status
 
-The first upload-to-analysis path is implemented in the backend and connected to the Android development UI. Automated tests and Android build/runtime verification still need to be run.
+The first upload-to-analysis path is implemented in the backend and connected to the Android development UI. GitHub Actions now runs backend lint/tests and an Android debug build on pull requests and pushes to development branches. The first workflow run must pass before this foundation is considered verified. Emulator/device runtime testing remains a separate check.
