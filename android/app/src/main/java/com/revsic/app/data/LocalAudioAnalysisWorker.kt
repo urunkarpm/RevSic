@@ -40,6 +40,9 @@ open class LocalAudioAnalysisWorker(appContext: Context, params: WorkerParameter
                 setProgress(workDataOf(KEY_STAGE to stage))
                 setForeground(createForegroundInfo(stage))
             }
+            check(result.id == jobId && result.status == AnalysisJobStatus.COMPLETED && result.result != null) {
+                "Audio analysis finished without a valid completed result."
+            }
             Result.success(workDataOf(KEY_RESULT_READY to true, KEY_JOB_ID to result.id))
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
