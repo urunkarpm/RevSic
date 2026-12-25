@@ -177,7 +177,7 @@ private fun AnalysisResults(result: AnalysisResult, onExport: (AnalysisResult) -
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
-        HumanTrackStory(result)
+        IncrementalAnalysisDashboard(result)
         Text(
             "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,
