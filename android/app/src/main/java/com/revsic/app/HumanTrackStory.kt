@@ -19,7 +19,6 @@ private data class EnergyChapter(
     val title: String,
     val startSeconds: Double,
     val endSeconds: Double,
-    val averageRelativeDb: Double,
     val description: String,
 )
 
@@ -185,7 +184,6 @@ private fun buildEnergyChapters(
             title = labels[index],
             startSeconds = start,
             endSeconds = end,
-            averageRelativeDb = average,
             description = describeEnergy(average),
         )
     }
@@ -236,6 +234,9 @@ private fun findSustainedExtreme(
                 group.last().endSeconds,
             )
         }
+    val strongest = candidates.maxOfOrNull { it.first } ?: return null
+    val weakest = candidates.minOfOrNull { it.first } ?: return null
+    if (strongest - weakest < 1.5) return null
     val selected = if (loudest) candidates.maxByOrNull { it.first }
         else candidates.minByOrNull { it.first }
     return selected?.let { it.second to it.third }
