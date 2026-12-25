@@ -1,5 +1,5 @@
 name: Build RevSic debug APK
-# Explicitly authorized by the user for this PR revision.
+# Explicitly authorized by the user for this PR revision; source includes Carbon Pulse and reliability updates.
 
 on:
   workflow_dispatch:
