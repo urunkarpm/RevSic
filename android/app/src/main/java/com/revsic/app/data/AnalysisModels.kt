@@ -18,6 +18,16 @@ data class EnergyWindow(
 
 data class TempoCandidate(val bpm: Double, val score: Double)
 
+data class SoundProfileWindow(
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val bassShare: Double,
+    val bodyShare: Double,
+    val presenceShare: Double,
+    val airShare: Double,
+    val rhythmicActivity: Double,
+)
+
 data class AnalysisResult(
     val filename: String,
     val audio: AudioMetadata,
@@ -31,6 +41,7 @@ data class AnalysisResult(
     val tempoConfidence: Double? = null,
     val tempoCandidates: List<TempoCandidate> = emptyList(),
     val beatTimesSeconds: List<Double> = emptyList(),
+    val soundProfileTimeline: List<SoundProfileWindow> = emptyList(),
 ) {
     /** Export only derived measurements; source audio is never included. */
     fun toEvaluationJson(): JSONObject = JSONObject()
@@ -52,6 +63,18 @@ data class AnalysisResult(
             .put("confidence", estimatedKeyConfidence ?: JSONObject.NULL))
         .put("spectral", JSONObject().put("centroid_mean_hz", spectralCentroidMeanHz ?: JSONObject.NULL))
         .put("loudness", JSONObject().put("rms_dbfs", rmsDbfs ?: JSONObject.NULL))
+        .put("sound_profile_timeline", JSONArray().also { array ->
+            soundProfileTimeline.forEach { window ->
+                array.put(JSONObject()
+                    .put("start_seconds", window.startSeconds)
+                    .put("end_seconds", window.endSeconds)
+                    .put("bass_share", window.bassShare)
+                    .put("body_share", window.bodyShare)
+                    .put("presence_share", window.presenceShare)
+                    .put("air_share", window.airShare)
+                    .put("rhythmic_activity", window.rhythmicActivity))
+            }
+        })
         .put("energy_timeline", JSONArray().also { array ->
             energyTimeline.forEach { window ->
                 array.put(JSONObject()
@@ -125,6 +148,22 @@ data class AnalysisResult(
                 }
             }
 
+            val soundProfileTimeline = buildList {
+                val windows = json.optJSONArray("sound_profile_timeline") ?: JSONArray()
+                for (index in 0 until windows.length()) {
+                    val window = windows.optJSONObject(index) ?: continue
+                    val start = window.optDouble("start_seconds", Double.NaN)
+                    val end = window.optDouble("end_seconds", Double.NaN)
+                    val bass = window.optDouble("bass_share", Double.NaN)
+                    val body = window.optDouble("body_share", Double.NaN)
+                    val presence = window.optDouble("presence_share", Double.NaN)
+                    val air = window.optDouble("air_share", Double.NaN)
+                    val rhythm = window.optDouble("rhythmic_activity", Double.NaN)
+                    if (start.isFinite() && end.isFinite() && end > start &&
+                        listOf(bass, body, presence, air, rhythm).all { it.isFinite() && it in 0.0..1.0 }
+                    ) add(SoundProfileWindow(start, end, bass, body, presence, air, rhythm))
+                }
+            }
             return AnalysisResult(
                 filename = json.optString("filename", "Audio track"),
                 audio = AudioMetadata(duration, sampleRate, channels),
@@ -138,6 +177,7 @@ data class AnalysisResult(
                 tempoConfidence = tempoConfidence,
                 tempoCandidates = tempoCandidates,
                 beatTimesSeconds = beatTimes,
+                soundProfileTimeline = soundProfileTimeline,
             )
         }
     }
