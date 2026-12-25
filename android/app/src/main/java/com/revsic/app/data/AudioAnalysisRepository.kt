@@ -21,12 +21,16 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+interface AudioAnalysisDataSource {
+    suspend fun analyze(uri: Uri): AnalysisResult
+}
+
 class AudioAnalysisRepository(
     private val contentResolver: ContentResolver,
     private val apiBaseUrl: String = API_BASE_URL,
     private val client: OkHttpClient = defaultHttpClient(),
-) {
-    suspend fun analyze(uri: Uri): AnalysisResult {
+) : AudioAnalysisDataSource {
+    override suspend fun analyze(uri: Uri): AnalysisResult {
         val metadata = queryMetadata(contentResolver, uri)
         require(metadata.sizeBytes == null || metadata.sizeBytes <= MAX_UPLOAD_BYTES) {
             "Choose an audio file smaller than 50 MB."
