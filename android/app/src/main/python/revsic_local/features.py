@@ -103,8 +103,12 @@ def estimate_tempo_candidates(
     candidates = [{"bpm": round(60.0 * envelope_hz / lag, 2), "score": round(score, 4)}
                   for score, lag in selected]
     best_score, best_lag = selected[0]
+    # A strong octave-related peak can represent the same groove at half or
+    # double time even when one interpretation scores noticeably higher.
+    # Treat scores within 25% of the strongest peak as competing hypotheses;
+    # this is deliberately conservative and is not a probability threshold.
     octave_ambiguous = any(
-        abs(score - best_score) <= 0.02 and
+        score >= best_score * 0.75 and
         abs(max(lag, best_lag) / min(lag, best_lag) - 2.0) <= 0.04
         for score, lag in selected[1:]
     )
