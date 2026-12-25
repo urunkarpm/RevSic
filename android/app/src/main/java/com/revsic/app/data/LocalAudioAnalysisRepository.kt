@@ -181,20 +181,22 @@ class LocalAudioAnalysisRepository internal constructor(
         return job
     }
 
-    private fun queryFileSize(uri: Uri): Long? {
+    private fun queryFileSize(uri: Uri): Long? = AudioAccessError.fromProviderQuery {
+        var size: Long? = null
         contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.SIZE)
-            if (cursor.moveToFirst() && index >= 0 && !cursor.isNull(index)) return cursor.getLong(index)
+            if (cursor.moveToFirst() && index >= 0 && !cursor.isNull(index)) size = cursor.getLong(index)
         }
-        return null
+        size
     }
 
-    private fun queryDisplayName(uri: Uri): String {
+    private fun queryDisplayName(uri: Uri): String = AudioAccessError.fromProviderQuery {
+        var filename = "audio"
         contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (cursor.moveToFirst() && index >= 0) return cursor.getString(index) ?: "audio"
+            if (cursor.moveToFirst() && index >= 0) filename = cursor.getString(index) ?: "audio"
         }
-        return "audio"
+        filename
     }
 
     private fun saveMetadata(id: String, filename: String, createdAt: String) {
