@@ -146,9 +146,10 @@ class LocalAudioAnalysisWorkerTest {
             repository.get(integrationId)
         }
         assertEquals(AnalysisJobStatus.COMPLETED, stored.status)
-        assertEquals(120.0, stored.result!!.tempoBpm!!, 0.001)
-        assertEquals(4, stored.result.beatCandidateCount)
-        assertTrue("Completed analysis must be persisted in history", stored.result.energyTimeline.isNotEmpty())
+        val storedResult = requireNotNull(stored.result)
+        assertEquals(120.0, storedResult.tempoBpm!!, 0.001)
+        assertEquals(4, storedResult.beatCandidateCount)
+        assertTrue("Completed analysis must be persisted in history", storedResult.energyTimeline.isNotEmpty())
         assertTrue("Temporary PCM must be deleted after success", !File(context.cacheDir, "revsic-$integrationId.pcm").exists())
 
         val failureId = "repository-integration-failure"
