@@ -18,7 +18,13 @@ data class EnergyWindow(
 
 data class TempoCandidate(val bpm: Double, val score: Double)
 
-data class HarmonicFingerprintWindow(\n    val startSeconds: Double,\n    val endSeconds: Double,\n    val chroma: List<Double>,\n)\n\ndata class SoundProfileWindow(
+data class HarmonicFingerprintWindow(
+    val startSeconds: Double,
+    val endSeconds: Double,
+    val chroma: List<Double>,
+)
+
+data class SoundProfileWindow(
     val startSeconds: Double,
     val endSeconds: Double,
     val bassShare: Double,
@@ -63,7 +69,15 @@ data class AnalysisResult(
             .put("confidence", estimatedKeyConfidence ?: JSONObject.NULL))
         .put("spectral", JSONObject().put("centroid_mean_hz", spectralCentroidMeanHz ?: JSONObject.NULL))
         .put("loudness", JSONObject().put("rms_dbfs", rmsDbfs ?: JSONObject.NULL))
-        .put("harmonic_fingerprint_timeline", JSONArray().also { array ->\n            harmonicFingerprintTimeline.forEach { window ->\n                array.put(JSONObject()\n                    .put("start_seconds", window.startSeconds)\n                    .put("end_seconds", window.endSeconds)\n                    .put("chroma", JSONArray(window.chroma)))\n            }\n        })\n        .put("sound_profile_timeline", JSONArray().also { array ->
+        .put("harmonic_fingerprint_timeline", JSONArray().also { array ->
+            harmonicFingerprintTimeline.forEach { window ->
+                array.put(JSONObject()
+                    .put("start_seconds", window.startSeconds)
+                    .put("end_seconds", window.endSeconds)
+                    .put("chroma", JSONArray(window.chroma)))
+            }
+        })
+        .put("sound_profile_timeline", JSONArray().also { array ->
             soundProfileTimeline.forEach { window ->
                 array.put(JSONObject()
                     .put("start_seconds", window.startSeconds)
