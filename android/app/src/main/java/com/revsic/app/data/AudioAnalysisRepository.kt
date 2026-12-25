@@ -14,6 +14,7 @@ import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
 import org.json.JSONObject
@@ -79,7 +80,7 @@ class AudioAnalysisRepository(
     override suspend fun cancel(jobId: String): AnalysisJob {
         val request = Request.Builder()
             .url("$baseUrl/v1/analyses/${jobId.encodeURLPathSegment()}/cancel")
-            .post(RequestBody.create(null, ByteArray(0)))
+            .post(ByteArray(0).toRequestBody())
             .build()
         return execute(request) { body -> AnalysisJob.fromJson(JSONObject(body)) }
     }
@@ -99,7 +100,7 @@ class AudioAnalysisRepository(
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, error: IOException) {
                     if (continuation.isActive) continuation.resumeWithException(
-                        if (call.isCanceled) IOException("Request cancelled.", error)
+                        if (call.isCanceled()) IOException("Request cancelled.", error)
                         else IOException(
                             "Could not reach the RevSic analysis service. Check your connection and retry.",
                             error,
