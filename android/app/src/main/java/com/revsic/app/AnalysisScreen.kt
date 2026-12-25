@@ -299,14 +299,42 @@ private fun InlineNotice(message: String, isError: Boolean) {
 
 @Composable
 private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(job.filename, style = MaterialTheme.typography.titleSmall)
-            Text("On-device · " + job.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+    ) {
+        Column(
+            modifier = Modifier.padding(15.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    job.filename,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                )
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                    Text(
+                        job.status.name.lowercase().replaceFirstChar { it.uppercase() },
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onOpen) { Text("Open") }
-                if (job.status.isTerminal) OutlinedButton(onClick = onDelete) { Text("Delete") }
+                Button(onClick = onOpen, modifier = Modifier.weight(1f)) {
+                    Text("Open analysis")
+                }
+                if (job.status.isTerminal) {
+                    OutlinedButton(onClick = onDelete) { Text("Delete") }
+                }
             }
         }
     }
