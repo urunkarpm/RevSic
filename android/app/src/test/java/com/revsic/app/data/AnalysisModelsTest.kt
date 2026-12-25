@@ -31,6 +31,9 @@ class AnalysisModelsTest {
                     "key_estimate": {"label": "F minor", "confidence": 0.72},
                     "spectral": {"centroid_mean_hz": 2200.0},
                     "loudness": {"rms_dbfs": -12.0},
+                    "sound_profile_timeline": [
+                      {"start_seconds": 0.0, "end_seconds": 5.0, "bass_share": 0.4, "body_share": 0.3, "presence_share": 0.2, "air_share": 0.1, "rhythmic_activity": 0.08}
+                    ],
                     "energy_timeline": [
                       {"start_seconds": 0.0, "end_seconds": 5.0, "level_dbfs": -8.0, "relative_db": 0.0},
                       {"start_seconds": 5.0, "end_seconds": 10.0, "level_dbfs": -14.0, "relative_db": -6.0}
@@ -54,6 +57,8 @@ class AnalysisModelsTest {
         assertEquals(listOf(0.5, 1.0, 1.5), job.result?.beatTimesSeconds)
         assertEquals(2, job.result?.energyTimeline?.size)
         assertEquals(-6.0, job.result?.energyTimeline?.get(1)?.relativeDb)
+        assertEquals(1, job.result?.soundProfileTimeline?.size)
+        assertEquals(0.4, job.result?.soundProfileTimeline?.first()?.bassShare)
     }
 
     @Test
