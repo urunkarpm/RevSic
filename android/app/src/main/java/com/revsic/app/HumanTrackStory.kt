@@ -103,6 +103,71 @@ internal fun HumanTrackStory(result: AnalysisResult) {
 }
 
 
+
+private data class SimilarPassage(
+    val first: HarmonicFingerprintWindow,
+    val second: HarmonicFingerprintWindow,
+    val similarity: Double,
+)
+
+@Composable
+private fun SimilarPassageStory(windows: List<HarmonicFingerprintWindow>) {
+    val matches = findSimilarPassages(windows)
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Passages with a similar harmonic colour", style = MaterialTheme.typography.titleLarge)
+        Text(
+            "These moments have a similar balance of pitch classes. They may share harmonic material, but this alone cannot confirm a repeated melody, loop or song section.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        when {
+            windows.isEmpty() -> StoryCard(
+                title = "Passage comparison unavailable",
+                body = "Reanalyse the track with the current version to calculate time-local harmonic fingerprints.",
+            )
+            matches.isEmpty() -> StoryCard(
+                title = "No clear harmonic return found",
+                body = "The sampled passages do not contain a strong enough, clearly separated match to call out.",
+            )
+            else -> matches.forEach { match ->
+                StoryCard(
+                    title = "A similar harmonic colour returns",
+                    body = "${formatTrackTime(match.first.startSeconds)}–${formatTrackTime(match.first.endSeconds)} and ${formatTrackTime(match.second.startSeconds)}–${formatTrackTime(match.second.endSeconds)}. Their pitch-class profiles are closely related; listen for whether the arrangement also returns.",
+                )
+            }
+        }
+    }
+}
+
+private fun findSimilarPassages(windows: List<HarmonicFingerprintWindow>): List<SimilarPassage> {
+    if (windows.size < 6) return emptyList()
+    val candidates = mutableListOf<SimilarPassage>()
+    for (leftIndex in windows.indices) {
+        for (rightIndex in leftIndex + 1 until windows.size) {
+            val left = windows[leftIndex]
+            val right = windows[rightIndex]
+            if (right.startSeconds - left.endSeconds < 20.0) continue
+            val dot = left.chroma.zip(right.chroma).sumOf { (a, b) -> a * b }
+            val leftNorm = kotlin.math.sqrt(left.chroma.sumOf { it * it })
+            val rightNorm = kotlin.math.sqrt(right.chroma.sumOf { it * it })
+            val similarity = if (leftNorm > 1e-9 && rightNorm > 1e-9) {
+                dot / (leftNorm * rightNorm)
+            } else 0.0
+            if (similarity >= 0.94) candidates += SimilarPassage(left, right, similarity)
+        }
+    }
+    return candidates
+        .sortedByDescending { it.similarity }
+        .fold(mutableListOf<SimilarPassage>()) { selected, candidate ->
+            val overlaps = selected.any {
+                kotlin.math.abs(it.first.startSeconds - candidate.first.startSeconds) < 10.0 ||
+                    kotlin.math.abs(it.second.startSeconds - candidate.second.startSeconds) < 10.0
+            }
+            if (!overlaps && selected.size < 2) selected += candidate
+            selected
+        }
+}
+
 private data class SoundMoment(
     val title: String,
     val detail: String,
