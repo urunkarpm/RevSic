@@ -2,6 +2,7 @@ import io
 import wave
 
 import numpy as np
+import soundfile as sf
 from fastapi.testclient import TestClient
 
 from revsic_api.main import MAX_UPLOAD_BYTES, app
@@ -18,6 +19,14 @@ def _wav_bytes(seconds: float = 2.0, sample_rate: int = 22050) -> bytes:
         wav.setsampwidth(2)
         wav.setframerate(sample_rate)
         wav.writeframes(tone.tobytes())
+    return buffer.getvalue()
+
+
+def _flac_bytes(seconds: float = 2.0, sample_rate: int = 22050) -> bytes:
+    time = np.arange(int(seconds * sample_rate), dtype=np.float32) / sample_rate
+    tone = 0.2 * np.sin(2 * np.pi * 440 * time)
+    buffer = io.BytesIO()
+    sf.write(buffer, tone, sample_rate, format="FLAC", subtype="PCM_16")
     return buffer.getvalue()
 
 
@@ -87,6 +96,34 @@ def test_real_audio_pipeline_extracts_features() -> None:
     assert result["spectral"]["centroid_mean_hz"] > 300
     assert result["loudness"]["rms_dbfs"] < 0
     assert "label" in result["key_estimate"]
+
+
+def test_analyze_decodes_real_flac_upload() -> None:
+    flac_data = _flac_bytes(seconds=4.0)
+    assert flac_data.startswith(b"fLaC")
+
+    response = client.post(
+        "/v1/analyze",
+        files={"file": ("tone.flac", flac_data, "audio/flac")},
+    )
+
+    assert response.status_code == 200, response.text
+    result = response.json()
+    assert result["filename"] == "tone.flac"
+    assert result["audio"]["duration_seconds"] == 4.0
+    assert result["audio"]["sample_rate_hz"] == 22050
+    assert result["audio"]["channels"] == 1
+    assert result["spectral"]["centroid_mean_hz"] > 300
+    assert result["loudness"]["rms_dbfs"] < 0
+
+
+def test_analyze_rejects_non_flac_payload_with_flac_extension() -> None:
+    response = client.post(
+        "/v1/analyze",
+        files={"file": ("not-really-flac.flac", b"not a FLAC stream", "audio/flac")},
+    )
+
+    assert response.status_code == 422
 
 
 def test_audio_analysis_rejects_subsecond_audio() -> None:
