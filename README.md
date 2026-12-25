@@ -51,7 +51,15 @@ The initial worker is deliberately single-process and SQLite/local-disk based. R
 
 ### Android
 
-Open the `android/` directory in Android Studio and run the app on an emulator. The development client points to `http://10.0.2.2:8000`, which routes the Android emulator to the host machine. For a physical device, change `API_BASE_URL` to the host computer's LAN address. Cleartext HTTP is for local development only; use HTTPS and disable cleartext traffic for deployed builds.
+Open the `android/` directory in Android Studio and run the app on an emulator. The debug build defaults to `http://10.0.2.2:8000`. For a physical device, configure `-PREVSIC_DEBUG_API_BASE_URL=http://YOUR_LAN_HOST:8000`. Configure release builds with `-PREVSIC_API_BASE_URL=https://YOUR_API_HOST`; release builds must use HTTPS.
+
+The Android client streams the selected file to `POST /v1/analyses`, then polls the job endpoint. The active job ID is saved through `SavedStateHandle`; recent jobs are loaded from the server on app entry, so an accepted job can continue while the app is closed and be reopened later. The UI reports real job stages rather than inventing a percentage. If the app is terminated during the upload itself, the upload must be retried because the server has not yet accepted a job.
+
+Run Android JVM tests and compile the debug APK:
+
+```bash
+gradle --no-daemon -p android testDebugUnitTest assembleDebug
+```
 
 ## First analysis pass
 
@@ -59,8 +67,8 @@ The API extracts duration, sample rate, channel count, tempo estimate, candidate
 
 ## Roadmap
 
-1. Connect Android to the asynchronous job API and persist/reopen analysis history.
-2. Add authentication, per-user ownership, retention/deletion controls and production storage/queue infrastructure.
+1. Replace the local SQLite/filesystem worker with authenticated production storage and a multi-worker queue.
+2. Add user ownership, quotas, retention and privacy controls before public deployment.
 3. Improve beat tracking, meter and groove estimation.
 4. Add source separation and stem playback.
 5. Reconstruct approximate drum/bass patterns and MIDI.
@@ -73,4 +81,4 @@ A YouTube URL can identify a track or link to an authorised player, but it does 
 
 ## Status
 
-The backend has a synchronous first-pass analysis path and a durable local asynchronous job API. Android still uses the synchronous endpoint; client integration and runtime device verification are outstanding.
+The backend has a synchronous first-pass analysis path and a durable local asynchronous job API. The Kotlin client is connected to job submission, polling, cancellation and server-backed history. Emulator and physical-device runtime verification remain outstanding.
