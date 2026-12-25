@@ -8,7 +8,7 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - Audio intelligence backend: Python.
 - Backend API: FastAPI.
 - Analysis runs server-side; do not attempt heavy ML/stem separation in the Android UI.
-- A web client may be added later, consuming the same backend API. Do not make a React/TypeScript web app the primary foundation.
+- A web client may be added later, consuming the same API. Do not make React/TypeScript the primary foundation.
 - Keep API contracts client-independent so Android and any future web client share the same analysis model.
 
 ## Product capabilities (direction)
@@ -21,22 +21,29 @@ RevSic helps electronic-music listeners and producers reverse-engineer how a tra
 - Learning-oriented explanations of production techniques.
 
 ## Engineering principles
+- Functionality and correctness take priority over visual polish.
+- Never ship a UI control that is decorative, mocked or disconnected from a real capability.
 - Clearly distinguish measured results, model estimates and illustrative UI.
 - Include confidence/provenance for inferred results; never claim exact plugin, synth, MIDI or production chain from audio alone.
-- Use background jobs for long-running analysis; expose job status/progress through the API.
-- Keep uploaded audio private, validate file type/size, and define retention/deletion behaviour before production.
-- A YouTube URL does not grant permission to download or extract audio. Do not bypass DRM, access controls or platform protections. Use user uploads or authorised sources.
+- Use durable background jobs for long-running analysis before introducing expensive ML.
+- Keep uploaded audio private, validate file type/size, and define retention/deletion before production.
+- A YouTube URL does not grant permission to download/extract audio. Do not bypass DRM, access controls or platform protections. Use user uploads or authorised sources.
 - Prefer modular, testable code and document architectural changes here.
-- A change is not complete until the applicable CI gates pass; see `CONTRIBUTING.md` for the definition of done.
-- Cover success, invalid input, boundaries and failure paths with automated tests. Never claim tests/builds passed unless the corresponding run is green.
+- A change is not complete until applicable CI gates pass; see `CONTRIBUTING.md`.
+- Cover success, invalid input, boundaries, cancellation and failure paths with automated tests.
+- Never claim tests/builds passed unless the corresponding run is green.
 
 ## Current implementation status
-- Kotlin Compose Android client can select a local audio file and upload it to the Python API in the development environment.
-- FastAPI exposes `POST /v1/analyze` with a 50 MB limit and supported audio filename extensions.
+- Android uses Kotlin + Jetpack Compose.
+- Android analysis UI is split into a Compose screen, lifecycle-aware ViewModel and repository.
+- Uploads stream from ContentResolver to OkHttp in bounded chunks; the client enforces the 50 MB cap even when provider metadata is missing.
+- OkHttp connect/write/read/call timeouts are configured. Cancellation propagates from the ViewModel to the HTTP call; failed requests can be retried.
+- Server JSON is parsed into a typed result model; invalid required metadata is rejected and unavailable estimates remain null.
+- The document picker URI permission is persisted when supported, and selection is saveable across Activity recreation.
+- API URL is build-configurable. Debug defaults to the standard emulator host and cleartext traffic is permitted only by the debug manifest. Release defaults to an HTTPS placeholder that must be configured.
+- FastAPI exposes `POST /v1/analyze` with a 50 MB limit and WAV, MP3, FLAC, M4A and OGG extensions.
 - The Python pipeline extracts duration, sample rate, channel count, tempo estimate, candidate beat positions, key estimate, spectral centroid and RMS loudness using librosa.
-- The API currently analyses in-process via a worker thread. Move expensive analysis to a durable background-job queue before production.
-- The Android development URL is `http://10.0.2.2:8000` for the standard emulator. Replace with HTTPS and disable cleartext traffic for release builds.
-- The previous React/Vite prototype was an experimental branch only; it is not the approved application foundation.
-- GitHub Actions CI now defines backend lint/tests and Android debug compilation gates. The workflow has been added but its first run has not yet been verified.
-- Upload tests cover unsupported extensions, empty and oversized files, corrupt audio, the successful response contract, real WAV and FLAC decode pipelines, a FLAC-extension/non-FLAC-payload rejection case and sub-second input. The FLAC fixture is generated in-test with libsndfile, so no copyrighted sample is stored in the repository.
-- Full repository tests, the CI workflow and Android Gradle build remain unverified until a green run is observed. Do not claim the path is verified before then.
+- Generated WAV and FLAC regression fixtures exercise the real upload-to-analysis endpoint. A renamed non-FLAC payload is rejected.
+- The API currently analyses in-process via a worker thread. It does not provide durable jobs, resumable processing, authentication, storage or production deployment.
+- CI runs backend lint/tests and Android JVM unit tests plus debug compilation. A green run must be observed for the current commit before claiming validation.
+- Emulator and physical-device runtime tests remain required before release.
