@@ -186,23 +186,20 @@ private fun OverviewSection(
             }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExpandableAnalysisSection(
-                title = "Tempo",
-                summary = result.tempoBpm?.let { "${it.roundToInt()} BPM estimate" } ?: "Compare pulse readings",
-                modifier = Modifier.weight(1f),
-            ) {
-                TempoDetailCard(result)
-            }
-            ExpandableAnalysisSection(
-                title = "Harmony",
-                summary = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) {
-                    "Explore pitch centre"
-                } else result.estimatedKey ?: "Explore pitch centre",
-                modifier = Modifier.weight(1f),
-            ) {
-                KeyDetailCard(result)
-            }
+        ExpandableAnalysisSection(
+            title = "Tempo",
+            summary = result.tempoBpm?.let { "${it.roundToInt()} BPM estimate" } ?: "Compare pulse readings",
+        ) {
+            TempoDetailCard(result)
+        }
+
+        ExpandableAnalysisSection(
+            title = "Harmony",
+            summary = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) {
+                "Explore pitch centre"
+            } else result.estimatedKey ?: "Explore pitch centre",
+        ) {
+            KeyDetailCard(result)
         }
     }
 }
@@ -581,7 +578,6 @@ private fun ArrangementChangesCard(
     onPlayRange: (Double, Double?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Arrangement shifts", style = MaterialTheme.typography.titleMedium)
         if (boundaries.isEmpty()) {
             DashboardCard {
                 Text(
