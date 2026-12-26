@@ -320,11 +320,16 @@ class StemModelDownloadWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         return try {
+            var lastPublishedProgress = -1
             setForeground(notification(0))
             StemModelStore(applicationContext).ensureModel { fraction ->
                 val progress = (fraction * 100f).toInt().coerceIn(0, 100)
-                setProgress(workDataOf(KEY_PROGRESS to progress))
-                setForeground(notification(progress))
+                // Avoid thousands of foreground-notification updates for a large model.
+                if (progress != lastPublishedProgress) {
+                    lastPublishedProgress = progress
+                    setProgress(workDataOf(KEY_PROGRESS to progress))
+                    setForeground(notification(progress))
+                }
             }
             Result.success()
         } catch (cancelled: CancellationException) {
