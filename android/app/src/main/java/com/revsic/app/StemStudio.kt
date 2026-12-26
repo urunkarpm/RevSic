@@ -76,6 +76,19 @@ internal fun StemStudioSection(
     val engineSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     var manifest by remember(analysisId) { mutableStateOf<StemManifest?>(null) }
     var manifestError by remember { mutableStateOf<String?>(null) }
+    var lastObservedWorkState by remember(analysisId) { mutableStateOf<WorkInfo.State?>(null) }
+
+    LaunchedEffect(analysisId, work?.state) {
+        val previous = lastObservedWorkState
+        val wasActive = previous == WorkInfo.State.ENQUEUED ||
+            previous == WorkInfo.State.BLOCKED || previous == WorkInfo.State.RUNNING
+        if (wasActive && work?.state == WorkInfo.State.SUCCEEDED) {
+            UiSoundEffects.play(context, UiSound.SUCCESS)
+        } else if (wasActive && work?.state == WorkInfo.State.FAILED) {
+            UiSoundEffects.play(context, UiSound.FAILURE)
+        }
+        lastObservedWorkState = work?.state
+    }
 
     LaunchedEffect(analysisId, work?.state, work?.outputData) {
         if (work?.state == WorkInfo.State.SUCCEEDED) {
@@ -149,7 +162,7 @@ internal fun StemStudioSection(
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
-                            onClick = { WorkManager.getInstance(context).cancelUniqueWork(uniqueName) },
+                            onClick = { UiSoundEffects.play(context, UiSound.TAP); WorkManager.getInstance(context).cancelUniqueWork(uniqueName) },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel") }
                     }
@@ -173,7 +186,7 @@ internal fun StemStudioSection(
                     Text(manifestError.orEmpty(), color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
                     Button(
-                        onClick = { sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) } },
+                        onClick = { UiSoundEffects.play(context, UiSound.TAP); sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) } },
                         enabled = sourceUri != null && engineSupported,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Create stems again") }
