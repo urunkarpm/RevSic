@@ -193,6 +193,7 @@ private fun StemMixerPanel(controller: StemMixerController) {
             valueRange = 0f..controller.durationMs.coerceAtLeast(1L).toFloat(),
             enabled = controller.durationMs > 0L,
         )
+        controller.playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         controller.stemNames.forEach { name ->
             StemChannelRow(
                 name = name,
