@@ -335,7 +335,7 @@ fun AnalysisScreen(
                     activeColor = RevSicColors.chartreuse,
                     icon = Icons.Outlined.GraphicEq,
                     onClick = {
-                        if (selectedTab != 0) UiSoundEffects.play(context, UiSound.TAP)
+                        if (selectedTab != 0 && soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP)
                         selectedTab = 0
                     },
                 )
@@ -345,7 +345,7 @@ fun AnalysisScreen(
                     activeColor = RevSicColors.cyan,
                     icon = Icons.Outlined.History,
                     onClick = {
-                        if (selectedTab != 1) UiSoundEffects.play(context, UiSound.TAP)
+                        if (selectedTab != 1 && soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP)
                         selectedTab = 1
                     },
                 )
@@ -355,7 +355,7 @@ fun AnalysisScreen(
                     activeColor = RevSicColors.coral,
                     icon = Icons.Outlined.Settings,
                     onClick = {
-                        if (selectedTab != 2) UiSoundEffects.play(context, UiSound.TAP)
+                        if (selectedTab != 2 && soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP)
                         selectedTab = 2
                     },
                 )
