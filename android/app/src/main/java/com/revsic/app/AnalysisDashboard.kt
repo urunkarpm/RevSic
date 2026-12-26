@@ -123,6 +123,9 @@ private fun OverviewSection(
     onPlayRange: (Double, Double?) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        // Put the track's navigable energy shape first: it is the main listening
+        // surface, while interpretation and secondary metrics follow it.
+        EnergyTimelineCard(result.energyTimeline, onPlayRange)
         DashboardCard {
             Text("The overall feel", style = MaterialTheme.typography.titleMedium)
             Text(overview, style = MaterialTheme.typography.bodyLarge)
@@ -132,7 +135,6 @@ private fun OverviewSection(
             }
         }
         ListeningInsightsCard(result.listeningInsights, onPlayRange)
-        SoundBalanceCard(result.soundProfileTimeline)
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Start with these moments", style = MaterialTheme.typography.titleMedium)
             if (moments.isEmpty()) {
