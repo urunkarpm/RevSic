@@ -75,7 +75,15 @@ internal class TrackPlaybackController(context: Context, uri: Uri) {
     }
 
     fun togglePlayback() {
-        if (player.isPlaying) player.pause() else player.play()
+        if (player.isPlaying) {
+            player.pause()
+        } else {
+            if (player.playbackState == Player.STATE_ENDED) {
+                rangeEndMs = C.TIME_UNSET
+                player.seekTo(0L)
+            }
+            player.play()
+        }
     }
 
     fun seekTo(position: Long) {
