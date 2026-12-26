@@ -49,6 +49,9 @@ class NoveltyTests(unittest.TestCase):
         features = [[0.7, 0.3]] * 20
         self.assertEqual([], detect_novelty_boundaries(features))
 
+    def test_silence_does_not_look_like_maximum_novelty(self):
+        self.assertEqual([], detect_novelty_boundaries([[0.0, 0.0]] * 20))
+
     def test_short_inputs_return_no_boundaries(self):
         self.assertEqual([], detect_novelty_boundaries([[1.0, 0.0]] * 4, context_radius=2))
 
