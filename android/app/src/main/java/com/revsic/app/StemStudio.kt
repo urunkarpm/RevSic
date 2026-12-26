@@ -45,11 +45,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.MediaItem
-import androidx.media3.common.Player
-import androidx.media3.common.PlaybackParameters
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.revsic.app.data.StemSeparationScheduler
@@ -244,10 +239,9 @@ private fun StemMixerPanel(controller: StemMixerController, onPlaybackStarted: (
                 Text(when { controller.reverseBusy -> "Preparing…"; controller.reverseEnabled -> "Play forward"; else -> "Reverse" })
             }
         }
-        EffectSliderRow("Pitch", "${controller.pitchValue.toString().take(4)}×", controller.pitchValue, 0.5f..2f, controller::setPitch)
         EffectSliderRow("Speed", "${controller.speedValue.toString().take(4)}×", controller.speedValue, 0.5f..1.5f, controller::setSpeed)
         EffectSliderRow("Reverb", "${(controller.reverbValue * 100).toInt()}%", controller.reverbValue, 0f..1f, controller::setReverb)
-        Text("Pitch changes tone independently of speed. Reverse prepares local WAV copies; reverb is a device audio effect.",
+        Text("Speed changes playback rate and pitch together. Independent pitch shifting is temporarily unavailable until it can be kept sample-synchronised. Reverse prepares local WAV copies; reverb is a device audio effect.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         controller.playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         Text("Stem balance", style = MaterialTheme.typography.titleSmall)
@@ -351,20 +345,18 @@ private fun StemStudioCard(content: @Composable () -> Unit) {
 internal class StemMixerController(context: Context, stems: List<StemTrackFile>) {
     val stemNames = stems.map { it.name }
     private val stemFiles = stems.associate { it.name to it.file }
-    private val masterName = stemNames.first()
     private val gains = mutableStateMapOf<String, Float>().apply { stemNames.forEach { put(it, 1f) } }
     private val muted = mutableStateMapOf<String, Boolean>().apply { stemNames.forEach { put(it, false) } }
     private val solo = mutableStateMapOf<String, Boolean>().apply { stemNames.forEach { put(it, false) } }
+    private val engine = StemPcmMixerEngine(stems)
 
     var isPlaying by mutableStateOf(false)
         private set
     var positionMs by mutableLongStateOf(0L)
         private set
-    var durationMs by mutableLongStateOf(0L)
+    var durationMs by mutableLongStateOf(engine.durationMs)
         private set
     var playbackError by mutableStateOf<String?>(null)
-        private set
-    var pitchValue by mutableStateOf(1f)
         private set
     var speedValue by mutableStateOf(1f)
         private set
@@ -374,41 +366,10 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
         private set
     var reverseBusy by mutableStateOf(false)
         private set
-    private val reverbs = mutableMapOf<String, EnvironmentalReverb>()
+    private var reverb: EnvironmentalReverb? = null
     private val reverseFiles = mutableMapOf<String, File>()
 
-    private val players = stems.associate { stem ->
-        val player = ExoPlayer.Builder(context.applicationContext).build()
-        player.setAudioAttributes(AudioAttributes.DEFAULT, false)
-        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(stem.file)))
-        player.volume = 0f
-        player.addListener(object : Player.Listener {
-            override fun onIsPlayingChanged(playing: Boolean) {
-                if (stem.name == masterName) this@StemMixerController.isPlaying = playing
-            }
-
-            override fun onPlaybackStateChanged(state: Int) {
-                if (state == Player.STATE_READY) {
-                    if (stem.name == masterName) this@StemMixerController.durationMs = player.duration.coerceAtLeast(0L)
-                    attachReverb(stem.name, player)
-                    player.playbackParameters = PlaybackParameters(speedValue, pitchValue)
-                }
-                if (stem.name == masterName && state == Player.STATE_ENDED) {
-                    this@StemMixerController.pause()
-                }
-            }
-
-            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                this@StemMixerController.playbackError =
-                    "A stem could not be played. Try creating the stems again."
-                this@StemMixerController.pause()
-            }
-        })
-        player.prepare()
-        stem.name to player
-    }
-
-    init { applyGains() }
+    init { attachReverb() }
 
     fun gain(name: String) = gains[name] ?: 1f
     fun isMuted(name: String) = muted[name] ?: false
@@ -416,87 +377,69 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
 
     fun togglePlayback() {
         playbackError = null
-        if (isPlaying) {
-            pause()
+        if (engine.isPlaying) {
+            engine.pause()
+            isPlaying = false
         } else {
-            if (reverseEnabled && positionMs <= 0L) seekTo(durationMs)
-            else if (!reverseEnabled && durationMs > 0L && positionMs >= durationMs) seekTo(0L)
-            val target = players[masterName]?.currentPosition ?: 0L
-            players.values.forEach { player ->
-                // Align every decoder to the same master-clock position immediately
-                // before starting; independent ExoPlayers cannot guarantee sample-accurate starts.
-                player.seekTo(target)
-                player.play()
-            }
+            engine.play()
             isPlaying = true
         }
     }
 
     fun pause() {
-        players.values.forEach { it.pause() }
+        engine.pause()
         isPlaying = false
     }
 
     fun seekTo(position: Long) {
-        val target = position.coerceIn(0L, durationMs.coerceAtLeast(0L))
-        val playerTarget = if (reverseEnabled) (durationMs - target).coerceAtLeast(0L) else target
-        players.values.forEach { it.seekTo(playerTarget) }
-        positionMs = target
-    }
-
-    fun setPitch(value: Float) {
-        pitchValue = value.coerceIn(0.5f, 2f)
-        players.values.forEach { it.playbackParameters = PlaybackParameters(speedValue, pitchValue) }
+        engine.seekTo(position)
+        positionMs = position.coerceIn(0L, durationMs)
     }
 
     fun setSpeed(value: Float) {
         speedValue = value.coerceIn(0.5f, 1.5f)
-        players.values.forEach { it.playbackParameters = PlaybackParameters(speedValue, pitchValue) }
+        // AudioTrack rate changes playback speed and pitch together. Independent
+        // pitch shifting is intentionally not exposed until a time-stretch engine
+        // can preserve the shared sample clock without artefacts.
+        engine.setSpeed(speedValue)
     }
 
     fun setReverb(value: Float) {
         reverbValue = value.coerceIn(0f, 1f)
-        reverbs.values.forEach { effect ->
-            runCatching {
+        runCatching {
+            reverb?.let { effect ->
                 effect.setReverbLevel((-9000 + (reverbValue * 11000f)).toInt().toShort())
                 effect.enabled = reverbValue > 0f
-            }.onFailure {
-                playbackError = "Device reverb is unavailable. Other playback controls are still usable."
             }
+        }.onFailure {
+            playbackError = "Device reverb is unavailable. Other playback controls are still usable."
         }
     }
 
     suspend fun setReverse(enabled: Boolean) {
         if (enabled == reverseEnabled || reverseBusy) return
         reverseBusy = true
-        val wasPlaying = isPlaying
+        val wasPlaying = engine.isPlaying
         val oldPosition = positionMs
         try {
+            pause()
             if (enabled) {
                 val generated = withContext(Dispatchers.IO) {
                     stemFiles.mapValues { (_, file) -> StemWaveReverse.create(file) }
                 }
                 reverseFiles.putAll(generated)
-            }
-            val target = if (enabled) {
-                if (oldPosition <= 0L) 0L else (durationMs - oldPosition).coerceAtLeast(0L)
+                engine.replaceFiles(generated)
+                engine.seekTo((durationMs - oldPosition).coerceAtLeast(0L))
             } else {
-                (durationMs - (players[masterName]?.currentPosition ?: 0L)).coerceAtLeast(0L)
-            }
-            stemNames.forEach { name ->
-                val player = players[name] ?: return@forEach
-                val file = if (enabled) reverseFiles[name] else stemFiles[name]
-                if (file != null) {
-                    player.setMediaItem(MediaItem.fromUri(Uri.fromFile(file)))
-                    player.prepare()
-                    player.seekTo(target)
-                    player.playbackParameters = PlaybackParameters(speedValue, pitchValue)
-                }
+                engine.replaceFiles(stemFiles)
+                engine.seekTo((durationMs - oldPosition).coerceAtLeast(0L))
             }
             reverseEnabled = enabled
-            positionMs = if (enabled) (durationMs - target).coerceAtLeast(0L) else target
-            applyGains()
-            if (wasPlaying) players.values.forEach { it.play() }
+            positionMs = (durationMs - oldPosition).coerceIn(0L, durationMs)
+            if (wasPlaying) {
+                engine.play()
+                isPlaying = true
+            }
         } catch (error: Exception) {
             playbackError = error.message ?: "Reverse playback could not be prepared."
         } finally {
@@ -504,16 +447,16 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
         }
     }
 
-    private fun attachReverb(name: String, player: ExoPlayer) {
-        if (player.audioSessionId <= 0 || reverbs.containsKey(name)) return
+    private fun attachReverb() {
+        if (engine.audioSessionId <= 0) return
         runCatching {
-            EnvironmentalReverb(0, player.audioSessionId).also { effect ->
+            EnvironmentalReverb(0, engine.audioSessionId).also { effect ->
                 effect.setRoomLevel((-1000).toShort())
                 effect.setDecayTime(1100)
                 effect.setReflectionsLevel((-2600).toShort())
                 effect.setReverbLevel((-9000 + (reverbValue * 11000f)).toInt().toShort())
                 effect.enabled = reverbValue > 0f
-                reverbs[name] = effect
+                reverb = effect
             }
         }.onFailure {
             playbackError = "Device reverb is unavailable. Other playback controls are still usable."
@@ -545,30 +488,22 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
     }
 
     fun refreshPosition() {
-        val master = players[masterName] ?: return
-        val rawPosition = master.currentPosition.coerceAtLeast(0L)
-        if (master.duration > 0L) durationMs = master.duration
-        positionMs = if (reverseEnabled) (durationMs - rawPosition).coerceAtLeast(0L) else rawPosition
-        if (master.isPlaying) {
-            players.filterKeys { it != masterName }.values.forEach { player ->
-                if (kotlin.math.abs(player.currentPosition - rawPosition) > 25L) player.seekTo(rawPosition)
-            }
-        }
+        positionMs = engine.positionMs.coerceIn(0L, durationMs)
+        isPlaying = engine.isPlaying
     }
 
     fun release() {
         pause()
-        players.values.forEach { it.release() }
-        reverbs.values.forEach { runCatching { it.release() } }
-        reverbs.clear()
+        runCatching { reverb?.release() }
+        reverb = null
+        engine.release()
+        reverseFiles.values.forEach { it.delete() }
+        reverseFiles.clear()
     }
 
     private fun applyGains() {
-        val anySolo = solo.values.any { it }
-        players.forEach { (name, player) ->
-            player.volume = StemMixLogic.effectiveGain(
-                gain = gain(name), muted = isMuted(name), solo = isSolo(name), anySolo = anySolo,
-            )
+        stemNames.forEach { name ->
+            engine.setChannel(name, gain(name), isMuted(name), isSolo(name))
         }
     }
 }
