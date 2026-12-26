@@ -2,20 +2,34 @@ package com.revsic.app
 
 import android.content.Context
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,10 +38,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.CircleShape
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -109,52 +126,96 @@ private object C {
 
 @Composable
 internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
+    var expanded by rememberSaveable(controller) { mutableStateOf(false) }
     LaunchedEffect(controller) {
         while (true) {
             controller.refreshPosition()
             delay(250)
         }
     }
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        val panelWidth by animateDpAsState(
+            targetValue = if (expanded) maxWidth else 56.dp,
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "original-player-width",
+        )
+        Surface(
+            modifier = Modifier.width(panelWidth).clip(RoundedCornerShape(if (expanded) 22.dp else 28.dp)),
+            shape = RoundedCornerShape(if (expanded) 22.dp else 28.dp),
+            color = RevSicColors.elevatedSurface,
+            contentColor = RevSicColors.ivory,
+            shadowElevation = 12.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, RevSicColors.border.copy(alpha = 0.55f)),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                IconButton(onClick = controller::togglePlayback) {
+            if (expanded) {
+                AnimatedVisibility(
+                    visible = true,
+                    enter = fadeIn(tween(180, delayMillis = 70)) +
+                        expandHorizontally(expandFrom = Alignment.Start, animationSpec = tween(260)),
+                    exit = fadeOut(tween(90)) +
+                        shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = tween(180)),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            IconButton(onClick = controller::togglePlayback) {
+                                Icon(
+                                    imageVector = if (controller.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                    contentDescription = if (controller.isPlaying) "Pause track" else "Play track",
+                                    tint = RevSicColors.chartreuse,
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text("Original mix", style = MaterialTheme.typography.titleSmall,
+                                    color = RevSicColors.ivory)
+                                Text(
+                                    if (controller.isPlaying) "Playing" else "Ready when you are",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = RevSicColors.mutedSage,
+                                )
+                            }
+                            Text(
+                                "${formatPlaybackTime(controller.positionMs)} / ${formatPlaybackTime(controller.durationMs)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = RevSicColors.mutedSage,
+                            )
+                            IconButton(onClick = { expanded = false }) {
+                                Icon(Icons.Default.Close, contentDescription = "Collapse player",
+                                    tint = RevSicColors.mutedSage)
+                            }
+                        }
+                        Slider(
+                            value = controller.positionMs.toFloat().coerceIn(
+                                0f, controller.durationMs.coerceAtLeast(1L).toFloat(),
+                            ),
+                            onValueChange = { controller.seekTo(it.toLong()) },
+                            valueRange = 0f..controller.durationMs.coerceAtLeast(1L).toFloat(),
+                            enabled = controller.durationMs > 0L,
+                        )
+                        controller.error?.let {
+                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            } else {
+                Box(
+                    modifier = Modifier.size(56.dp).clickable { expanded = true },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Icon(
-                        imageVector = if (controller.isPlaying) Icons.Default.Pause
-                            else Icons.Default.PlayArrow,
-                        contentDescription = if (controller.isPlaying) "Pause track" else "Play track",
-                        tint = MaterialTheme.colorScheme.primary,
+                        imageVector = Icons.Outlined.GraphicEq,
+                        contentDescription = "Expand original mix player",
+                        tint = RevSicColors.chartreuse,
                     )
                 }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Listen to the original mix", style = MaterialTheme.typography.titleSmall)
-                    Text(
-                        if (controller.isPlaying) "Playing" else "Ready when you are",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    "${formatPlaybackTime(controller.positionMs)} / ${formatPlaybackTime(controller.durationMs)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Slider(
-                value = controller.positionMs.toFloat().coerceIn(0f, controller.durationMs.coerceAtLeast(1L).toFloat()),
-                onValueChange = { controller.seekTo(it.toLong()) },
-                valueRange = 0f..controller.durationMs.coerceAtLeast(1L).toFloat(),
-                enabled = controller.durationMs > 0L,
-            )
-            controller.error?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
         }
     }
