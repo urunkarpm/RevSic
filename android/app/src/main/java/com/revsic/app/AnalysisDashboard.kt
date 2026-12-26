@@ -196,7 +196,7 @@ private fun ListeningInsightsCard(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                insight.category.uppercase(),
+                                insight.category.replaceFirstChar { it.uppercase() },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -474,7 +474,7 @@ private fun ArrangementChangesCard(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            "Candidate shift",
+                            "Possible arrangement change",
                             style = MaterialTheme.typography.titleSmall,
                         )
                         Text(
