@@ -106,7 +106,9 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         }
     }
 
-    val playbackUri = state.activeJob?.sourceUri?.let(Uri::parse)
+    val playbackUri = state.activeJob?.let { job ->
+        job.sourceUri?.let(Uri::parse) ?: selectedUri?.takeIf { selectedName == job.filename }
+    }
     val playbackController = remember(playbackUri) { playbackUri?.let { TrackPlaybackController(context, it) } }
     DisposableEffect(playbackController) {
         onDispose { playbackController?.release() }
@@ -357,7 +359,7 @@ private fun AnalysisResults(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
         if (playbackController != null) TrackPlaybackPanel(playbackController)
-        else InlineNotice("The original audio file is no longer linked to this saved analysis. Choose the track again to listen.", isError = false)
+        else InlineNotice("The original audio file is no longer linked. Choose that same file again to restore playback.", isError = false)
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
