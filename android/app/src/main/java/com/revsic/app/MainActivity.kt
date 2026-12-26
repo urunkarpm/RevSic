@@ -28,11 +28,27 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun applyPreferredRefreshRate() {
-        val supports120Hz = windowManager.defaultDisplay.supportedModes.any { it.refreshRate >= 119f }
+        val supportedRates = windowManager.defaultDisplay.supportedModes
+            .map { it.refreshRate }
+            .filter { it in MIN_REFRESH_RATE..MAX_REFRESH_RATE }
+            .distinct()
+
+        // Prefer the panel's highest supported rate normally. In battery saver,
+        // target 60 Hz, but never request a rate below 60 Hz.
         val powerManager = getSystemService(PowerManager::class.java)
-        val shouldPrefer120Hz = supports120Hz && powerManager?.isPowerSaveMode == false
+        val targetRate = if (powerManager?.isPowerSaveMode == true) {
+            MIN_REFRESH_RATE
+        } else {
+            MAX_REFRESH_RATE
+        }
+        val preferredRate = supportedRates
+            .filter { it <= targetRate }
+            .maxOrNull()
+            ?: supportedRates.minOrNull()
+            ?: MIN_REFRESH_RATE
+
         window.attributes = window.attributes.apply {
-            preferredRefreshRate = if (shouldPrefer120Hz) 120f else 0f
+            preferredRefreshRate = preferredRate
         }
     }
 
@@ -61,5 +77,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        const val MIN_REFRESH_RATE = 60f
+        const val MAX_REFRESH_RATE = 120f
     }
 }
