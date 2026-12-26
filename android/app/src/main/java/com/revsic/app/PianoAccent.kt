@@ -142,19 +142,28 @@ internal fun PianoAccent() {
             ) {
                 Canvas(
                     modifier = Modifier.fillMaxWidth().height(112.dp)
-                        .pointerInput(Unit) {
+                        .pointerInput(expanded, swipeThreshold) {
                             awaitEachGesture {
+                                val first = awaitPointerEvent().changes.first().position
                                 var previousNote = -1
+                                var verticalTravel = 0f
                                 while (true) {
                                     val event = awaitPointerEvent()
                                     val change = event.changes.first()
                                     if (!change.pressed) break
-                                    val x = change.position.x.coerceIn(0f, size.width - 1f)
-                                    val note = (x / size.width.coerceAtLeast(1) * 24)
-                                        .toInt().coerceIn(0, 23) + FIRST_MIDI_NOTE
-                                    if (note != previousNote) {
-                                        previousNote = note
-                                        scope.launch(Dispatchers.IO) { PianoNotePlayer.play(note) }
+                                    verticalTravel = change.position.y - first.y
+                                    if (verticalTravel > swipeThreshold) {
+                                        expanded = 0
+                                        change.consume()
+                                        break
+                                    }
+                                    if (kotlin.math.abs(verticalTravel) <= swipeThreshold) {
+                                        val x = change.position.x.coerceIn(0f, size.width - 1f)
+                                        val note = pianoMidiNote(x, size.width)
+                                        if (note != previousNote) {
+                                            previousNote = note
+                                            scope.launch(Dispatchers.IO) { PianoNotePlayer.play(note) }
+                                        }
                                     }
                                     change.consume()
                                 }
@@ -202,6 +211,19 @@ internal fun PianoAccent() {
             }
         }
     }
+}
+
+private fun pianoMidiNote(x: Float, width: Float): Int {
+    val keyWidth = width / 14f
+    val safeX = x.coerceIn(0f, width - 0.01f)
+    val whiteIndex = (safeX / keyWidth).toInt().coerceIn(0, 13)
+    val localX = safeX - whiteIndex * keyWidth
+    val blackKeyAfterWhite = whiteIndex % 7 in setOf(0, 1, 3, 4, 5)
+    val isBlackKey = blackKeyAfterWhite && localX >= keyWidth * 0.70f
+    val whiteSemitones = intArrayOf(0, 2, 4, 5, 7, 9, 11)
+    val octave = whiteIndex / 7
+    val semitone = whiteSemitones[whiteIndex % 7] + if (isBlackKey) 1 else 0
+    return FIRST_MIDI_NOTE + octave * 12 + semitone
 }
 
 private object PianoNotePlayer {
