@@ -307,6 +307,7 @@ private fun StemChannelRow(
     onMute: () -> Unit,
     onSolo: () -> Unit,
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(15.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 12.dp, vertical = 9.dp),
@@ -324,13 +325,13 @@ private fun StemChannelRow(
         ) {
             FilterChip(
                 selected = muted,
-                onClick = onMute,
+                onClick = { UiSoundEffects.play(context, UiSound.TAP); onMute() },
                 modifier = Modifier.heightIn(min = 44.dp),
                 label = { Text(if (muted) "Muted" else "Mute") },
             )
             FilterChip(
                 selected = solo,
-                onClick = onSolo,
+                onClick = { UiSoundEffects.play(context, UiSound.TAP); onSolo() },
                 modifier = Modifier.padding(start = 8.dp).heightIn(min = 44.dp),
                 label = { Text(if (solo) "Soloing" else "Solo") },
             )
