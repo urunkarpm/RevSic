@@ -350,6 +350,7 @@ data class AnalysisJob(
     val error: String?,
     val createdAt: String,
     val updatedAt: String,
+    val sourceUri: String? = null,
 ) {
     companion object {
         fun fromJson(json: JSONObject): AnalysisJob {
@@ -365,6 +366,7 @@ data class AnalysisJob(
                 error = json.optString("error").takeIf { it.isNotBlank() && it != "null" },
                 createdAt = json.optString("created_at"),
                 updatedAt = json.optString("updated_at"),
+                sourceUri = json.optString("source_uri").takeIf { it.isNotBlank() && it != "null" },
             )
         }
 
