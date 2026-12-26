@@ -30,6 +30,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -103,6 +104,12 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 if (index >= 0 && cursor.moveToFirst()) cursor.getString(index) else null
             } ?: "Selected audio"
         }
+    }
+
+    val playbackUri = state.activeJob?.sourceUri?.let(Uri::parse)
+    val playbackController = remember(playbackUri) { playbackUri?.let { TrackPlaybackController(context, it) } }
+    DisposableEffect(playbackController) {
+        onDispose { playbackController?.release() }
     }
 
     val activeStatus = state.activeJob?.status
@@ -221,7 +228,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             exportError?.let { InlineNotice("Export failed: $it", isError = true) }
             state.activeJob?.let { job ->
                 AnalysisProgressCard(job = job, onCancel = viewModel::cancelAnalysis) {
-                    if (job.result != null) AnalysisResults(job.result, onExport = exportAnalysis)
+                    if (job.result != null) AnalysisResults(job.result, playbackController, onExport = exportAnalysis)
                     else InlineNotice("The local analysis completed without a readable result.", isError = true)
                 }
             }
@@ -342,13 +349,19 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
 }
 
 @Composable
-private fun AnalysisResults(result: AnalysisResult, onExport: (AnalysisResult) -> Unit) {
+private fun AnalysisResults(
+    result: AnalysisResult,
+    playbackController: TrackPlaybackController?,
+    onExport: (AnalysisResult) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
+        if (playbackController != null) TrackPlaybackPanel(playbackController)
+        else InlineNotice("The original audio file is no longer linked to this saved analysis. Choose the track again to listen.", isError = false)
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
-        IncrementalAnalysisDashboard(result)
+        IncrementalAnalysisDashboard(result, onPlayRange = { start, end -> playbackController?.playAt(start, end) })
         Text(
             "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,
