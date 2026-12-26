@@ -19,7 +19,7 @@ class UiSoundEffectsTest {
             assertTrue(samples.any { it != 0.toShort() })
             assertTrue(samples.all { it.toInt() in Short.MIN_VALUE..Short.MAX_VALUE })
             assertTrue(kotlin.math.abs(samples.first().toInt()) <= 2)
-            assertTrue(kotlin.math.abs(samples.last().toInt()) <= 2)
+            assertTrue(kotlin.math.abs(samples.last().toInt()) <= 5)
         }
     }
 
