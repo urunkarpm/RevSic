@@ -148,15 +148,6 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                         }
                     }
                 }
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Get closer to the music.", style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground)
-                    Text(
-                        "See how a track moves, what shapes its sound, and which moments are worth another listen.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
 
             Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
@@ -168,10 +159,8 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text("START WITH A TRACK", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("Listen beneath the surface", style = MaterialTheme.typography.titleLarge)
+                            Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
                         }
-                        Text("01", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     WaveformAccent()
                     if (selectedName != null) {
@@ -189,9 +178,11 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                             }
                         }
                     } else {
-                        Text("Choose an audio file to reveal its energy, texture and recurring patterns.",
+                        Text(
+                            "Choose a mix, demo or reference track. RevSic will map its pulse, energy, tonal centre and arrangement changes.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                     OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) },
                         enabled = !state.isUploading && !activeJobRunning,
