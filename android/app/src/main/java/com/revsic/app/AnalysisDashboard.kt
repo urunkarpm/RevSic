@@ -1,7 +1,10 @@
 package com.revsic.app
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -11,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,10 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -47,6 +55,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -123,42 +132,76 @@ private fun OverviewSection(
     moments: List<TrackMoment>,
     onPlayRange: (Double, Double?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Put the track's navigable energy shape first: it is the main listening
-        // surface, while interpretation and secondary metrics follow it.
-        EnergyTimelineCard(result.energyTimeline, onPlayRange)
-        DashboardCard {
-            Text("The overall feel", style = MaterialTheme.typography.titleMedium)
-            Text(overview, style = MaterialTheme.typography.bodyLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickFact("Length", formatDashboardTime(result.audio.durationSeconds), Modifier.weight(1f))
-                QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz", Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExpandableAnalysisSection(
+            title = "Energy across the track",
+            summary = result.energyTimeline.takeIf { it.isNotEmpty() }?.let {
+                "${it.size} passages · explore the track's energy shape"
+            } ?: "Energy timeline not available",
+        ) {
+            EnergyTimelineCard(result.energyTimeline, onPlayRange)
+        }
+
+        ExpandableAnalysisSection(
+            title = "The overall feel",
+            summary = "A short read on the track's character and recording details",
+        ) {
+            DashboardCard {
+                Text(overview, style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickFact("Length", formatDashboardTime(result.audio.durationSeconds), Modifier.weight(1f))
+                    QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz", Modifier.weight(1f))
+                }
             }
         }
-        ListeningInsightsCard(result.listeningInsights, onPlayRange)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Start with these moments", style = MaterialTheme.typography.titleMedium)
+
+        ExpandableAnalysisSection(
+            title = "What to check by ear",
+            summary = if (result.listeningInsights.isEmpty()) {
+                "No standout listening clues"
+            } else {
+                "${result.listeningInsights.size} listening clues · strongest first"
+            },
+        ) {
+            ListeningInsightsCard(result.listeningInsights, onPlayRange)
+        }
+
+        ExpandableAnalysisSection(
+            title = "Moments worth hearing",
+            summary = if (moments.isEmpty()) "No sustained standout moment detected"
+                else "${moments.size} moments · listen to the marked passages",
+        ) {
             if (moments.isEmpty()) {
                 DashboardCard {
-                    Text("No strong change stands out yet.", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "No strong change stands out yet. You can still explore the energy curve for smaller movements.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             } else {
-                moments.take(2).forEach { moment -> MomentCard(moment, onPlayRange) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    moments.take(4).forEach { moment -> MomentCard(moment, onPlayRange) }
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SignalMiniCard(
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ExpandableAnalysisSection(
                 title = "Tempo",
-                value = result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "Compare options",
-                note = if ((result.tempoConfidence ?: 0.0) < 0.25) "Several pulse readings" else "Estimated pulse",
+                summary = result.tempoBpm?.let { "${it.roundToInt()} BPM estimate" } ?: "Compare pulse readings",
                 modifier = Modifier.weight(1f),
-            )
-            SignalMiniCard(
-                title = "Key",
-                value = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) "Explore harmony" else result.estimatedKey ?: "Explore harmony",
-                note = "Pitch-centre estimate",
+            ) {
+                TempoDetailCard(result)
+            }
+            ExpandableAnalysisSection(
+                title = "Harmony",
+                summary = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) {
+                    "Explore pitch centre"
+                } else result.estimatedKey ?: "Explore pitch centre",
                 modifier = Modifier.weight(1f),
-            )
+            ) {
+                KeyDetailCard(result)
+            }
         }
     }
 }
@@ -168,87 +211,59 @@ private fun ListeningInsightsCard(
     insights: List<ListeningInsight>,
     onPlayRange: (Double, Double?) -> Unit,
 ) {
-    var showAllInsights by rememberSaveable(insights.size) { mutableStateOf(false) }
     val orderedInsights = remember(insights) { insights.sortedByDescending { it.confidence } }
-    val visibleInsights = if (showAllInsights) orderedInsights else orderedInsights.take(2)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("What to check by ear", style = MaterialTheme.typography.titleMedium)
-            if (orderedInsights.isNotEmpty()) {
-                Text(
-                    "${orderedInsights.size} listening clues · strongest first",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    if (insights.isEmpty()) {
+        DashboardCard {
+            Text(
+                "No standout clue was strong enough to call out. Start with the energy curve, then compare the quietest and busiest passages by ear.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
-        if (insights.isEmpty()) {
-            DashboardCard {
-                Text(
-                    "No standout clue was strong enough to call out. Start with the energy curve, then compare the quietest and busiest passages by ear.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            DashboardCard {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    visibleInsights.forEachIndexed { index, insight ->
-                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    insight.category.replaceFirstChar { it.uppercase() },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                val time = if (insight.startSeconds != null && insight.endSeconds != null) {
-                                    "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}"
-                                } else null
-                                if (time != null) {
-                                    Text(
-                                        time,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary,
-                                    )
-                                }
-                            }
-                            Text(insight.title, style = MaterialTheme.typography.titleMedium)
-                            Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
-                            if (insight.startSeconds != null && insight.endSeconds != null) {
-                                TextButton(onClick = { onPlayRange(insight.startSeconds, insight.endSeconds) }) {
-                                    Text("Play this moment")
-                                }
-                            }
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            orderedInsights.forEachIndexed { index, insight ->
+                DashboardCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
-                                listeningActionFor(insight.category),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                            Text(
-                                "Evidence strength · " + when {
-                                    insight.confidence >= 0.78 -> "strong"
-                                    insight.confidence >= 0.62 -> "moderate"
-                                    else -> "tentative"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
+                                insight.category.replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+                            if (insight.startSeconds != null && insight.endSeconds != null) {
+                                Text(
+                                    "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
+                            }
                         }
-                        if (index < visibleInsights.lastIndex) {
-                            Box(
-                                Modifier.fillMaxWidth().height(1.dp)
-                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            )
+                        Text(insight.title, style = MaterialTheme.typography.titleMedium)
+                        Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
+                        if (insight.startSeconds != null && insight.endSeconds != null) {
+                            TextButton(onClick = { onPlayRange(insight.startSeconds, insight.endSeconds) }) {
+                                Text("Play this moment")
+                            }
                         }
+                        Text(
+                            listeningActionFor(insight.category),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Text(
+                            "Evidence strength · " + when {
+                                insight.confidence >= 0.78 -> "strong"
+                                insight.confidence >= 0.62 -> "moderate"
+                                else -> "tentative"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                }
-            }
-            if (orderedInsights.size > 2) {
-                TextButton(onClick = { showAllInsights = !showAllInsights }) {
-                    Text(if (showAllInsights) "Show fewer clues" else "Show all ${orderedInsights.size} clues")
                 }
             }
         }
@@ -261,41 +276,132 @@ private fun TrackDetailSection(
     matches: List<PassageMatch>,
     onPlayRange: (Double, Double?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Energy & movement", style = MaterialTheme.typography.titleMedium)
-        EnergyTimelineCard(result.energyTimeline, onPlayRange)
-        Text(
-            "The curve compares each passage with this track's own average, not loudness across different songs.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        ArrangementChangesCard(result.structureBoundaries, onPlayRange)
-
-        Text("Sound texture", style = MaterialTheme.typography.titleMedium)
-        SoundBalanceCard(result.soundProfileTimeline)
-        Text(
-            "Bass, body, presence and air describe broad frequency regions, not individual instruments or separated stems.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        Text("Returning patterns", style = MaterialTheme.typography.titleMedium)
-        when {
-            result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
-                DashboardCard {
-                    Text("Passage comparison is unavailable for this analysis. Reanalyse with the current version to calculate the required signals.")
-                }
-            matches.isEmpty() -> DashboardCard {
-                Text("No convincing return found. That doesn't mean the song has no repeating sections; the measured signals simply didn't produce a strong match.")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExpandableAnalysisSection(
+            title = "Energy & movement",
+            summary = result.energyTimeline.takeIf { it.isNotEmpty() }?.let {
+                "${it.size} measured passages · relative energy over time"
+            } ?: "Energy data unavailable",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EnergyTimelineCard(result.energyTimeline, onPlayRange)
+                Text(
+                    "The curve compares each passage with this track's own average, not loudness across different songs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            else -> matches.forEach { match -> PassageMatchCard(match, result.audio.durationSeconds, onPlayRange) }
         }
-        Text(
-            "A similar measured texture is a listening clue, not proof of a repeated melody, loop or chorus.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+
+        ExpandableAnalysisSection(
+            title = "Arrangement shifts",
+            summary = if (result.structureBoundaries.isEmpty()) {
+                "No sustained shift stands out"
+            } else {
+                "${result.structureBoundaries.size} possible changes · tap to listen around one"
+            },
+        ) {
+            ArrangementChangesCard(result.structureBoundaries, onPlayRange)
+        }
+
+        ExpandableAnalysisSection(
+            title = "Sound texture",
+            summary = if (result.soundProfileTimeline.isEmpty()) {
+                "Texture data unavailable"
+            } else {
+                "Bass · body · presence · air"
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoundBalanceCard(result.soundProfileTimeline)
+                Text(
+                    "These are broad frequency regions, not individual instruments or separated stems.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        ExpandableAnalysisSection(
+            title = "Returning patterns",
+            summary = when {
+                result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
+                    "Not enough measured data for comparison"
+                matches.isEmpty() -> "No convincing return found"
+                else -> "${matches.size} similar passage pair${if (matches.size == 1) "" else "s"}"
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
+                        DashboardCard {
+                            Text("Passage comparison is unavailable for this analysis. Reanalyse with the current version to calculate the required signals.")
+                        }
+                    matches.isEmpty() -> DashboardCard {
+                        Text("No convincing return found. That doesn't mean the song has no repeating sections; the measured signals simply didn't produce a strong match.")
+                    }
+                    else -> matches.forEach { match ->
+                        PassageMatchCard(match, result.audio.durationSeconds, onPlayRange)
+                    }
+                }
+                Text(
+                    "A similar measured texture is a listening clue, not proof of a repeated melody, loop or chorus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableAnalysisSection(
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    Column(modifier = modifier.animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .semantics {
+                        stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    }
+                    .padding(horizontal = 15.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = tween(if (ValueAnimator.areAnimatorsEnabled()) 180 else 0)),
+            exit = shrinkVertically(animationSpec = tween(if (ValueAnimator.areAnimatorsEnabled()) 150 else 0)),
+        ) {
+            content()
+        }
     }
 }
 
