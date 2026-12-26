@@ -1,6 +1,7 @@
 package com.revsic.app
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
@@ -26,17 +27,48 @@ internal object RevSicColors {
     val error = Color(0xFFFF8A80)
 }
 
-private val CarbonPulseDark = lightColorScheme(
-    primary = Color(0xFF526D1D),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD9EBAA),
-    onPrimaryContainer = RevSicColors.carbon,
+private val CarbonPulseDark = darkColorScheme(
+    primary = RevSicColors.chartreuse,
+    onPrimary = RevSicColors.carbon,
+    primaryContainer = RevSicColors.elevatedSurface,
+    onPrimaryContainer = RevSicColors.ivory,
     secondary = RevSicColors.coral,
     onSecondary = RevSicColors.carbon,
-    secondaryContainer = Color(0xFFFFE4D4),
-    onSecondaryContainer = RevSicColors.carbon,
+    secondaryContainer = RevSicColors.softSurface,
+    onSecondaryContainer = RevSicColors.ivory,
     tertiary = RevSicColors.cyan,
     onTertiary = RevSicColors.carbon,
+    tertiaryContainer = RevSicColors.elevatedSurface,
+    onTertiaryContainer = RevSicColors.ivory,
+    background = RevSicColors.deepCarbon,
+    onBackground = RevSicColors.ivory,
+    surface = RevSicColors.carbon,
+    onSurface = RevSicColors.ivory,
+    surfaceVariant = RevSicColors.elevatedSurface,
+    onSurfaceVariant = RevSicColors.mutedSage,
+    surfaceContainerLowest = RevSicColors.deepCarbon,
+    surfaceContainerLow = RevSicColors.carbon,
+    surfaceContainer = RevSicColors.elevatedSurface,
+    surfaceContainerHigh = RevSicColors.softSurface,
+    surfaceContainerHighest = Color(0xFF414B35),
+    outline = RevSicColors.subtleSage,
+    outlineVariant = RevSicColors.border,
+    error = RevSicColors.error,
+    onError = RevSicColors.carbon,
+    inversePrimary = RevSicColors.carbon,
+)
+
+private val CarbonPulseLight = lightColorScheme(
+    primary = Color(0xFF526D1D),
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFFE5EFCB),
+    onPrimaryContainer = RevSicColors.carbon,
+    secondary = Color(0xFFB75B2A),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFFE4D4),
+    onSecondaryContainer = RevSicColors.carbon,
+    tertiary = Color(0xFF087C73),
+    onTertiary = Color.White,
     tertiaryContainer = Color(0xFFD8F1EC),
     onTertiaryContainer = RevSicColors.carbon,
     background = RevSicColors.ivory,
@@ -54,38 +86,7 @@ private val CarbonPulseDark = lightColorScheme(
     outlineVariant = Color(0xFFBEC6AE),
     error = Color(0xFFBA1A1A),
     onError = Color.White,
-    inversePrimary = Color(0xFF526D1D),
-)
-
-private val CarbonPulseLight = lightColorScheme(
-    primary = Color(0xFF526D1D),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD9EBAA),
-    onPrimaryContainer = Color(0xFF182300),
-    secondary = Color(0xFF99501F),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFDCC7),
-    onSecondaryContainer = Color(0xFF321300),
-    tertiary = Color(0xFF006B64),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFF9DF2E9),
-    onTertiaryContainer = Color(0xFF00201D),
-    background = RevSicColors.ivory,
-    onBackground = RevSicColors.carbon,
-    surface = Color(0xFFFAF8F2),
-    onSurface = RevSicColors.carbon,
-    surfaceVariant = Color(0xFFE5E8DA),
-    onSurfaceVariant = Color(0xFF505846),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFF0F0E6),
-    surfaceContainer = Color(0xFFE9EBDD),
-    surfaceContainerHigh = Color(0xFFE1E5D5),
-    surfaceContainerHighest = Color(0xFFD8DECA),
-    outline = Color(0xFF707A62),
-    outlineVariant = Color(0xFFBEC6AE),
-    error = Color(0xFFBA1A1A),
-    onError = Color.White,
-    inversePrimary = Color(0xFFB6D957),
+    inversePrimary = RevSicColors.chartreuse,
 )
 
 @Composable
