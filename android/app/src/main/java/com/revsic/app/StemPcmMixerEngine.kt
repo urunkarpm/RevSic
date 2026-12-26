@@ -47,6 +47,9 @@ internal class StemPcmMixerEngine(
     @Volatile private var released = false
     @Volatile private var playing = false
     @Volatile private var positionFrames = 0L
+    @Volatile private var epochStartFrame = 0L
+    @Volatile private var submittedFrame = 0L
+    @Volatile private var playbackHeadBase = 0L
     @Volatile private var pendingSeek: Long? = null
     @Volatile private var speed = 1f
     @Volatile var failure: String? = null
@@ -54,7 +57,16 @@ internal class StemPcmMixerEngine(
     private var writer: Thread? = null
 
     val durationMs: Long get() = totalFrames * 1000L / sampleRate
-    val positionMs: Long get() = positionFrames * 1000L / sampleRate
+    val positionMs: Long get() = currentPositionFrames * 1000L / sampleRate
+    private val currentPositionFrames: Long
+        get() {
+            pendingSeek?.let { return it }
+            if (!playing) return positionFrames
+            val played = (playbackHeadPosition() - playbackHeadBase) and 0xffff_ffffL
+            return (epochStartFrame + played).coerceIn(epochStartFrame, submittedFrame.coerceAtLeast(epochStartFrame))
+        }
+
+    private fun playbackHeadPosition(): Long = track.playbackHeadPosition.toLong() and 0xffff_ffffL
     val isPlaying: Boolean get() = playing
     val audioSessionId: Int get() = track.audioSessionId
 
@@ -101,8 +113,10 @@ internal class StemPcmMixerEngine(
     }
 
     fun pause() {
+        if (released) return
+        positionFrames = currentPositionFrames
         playing = false
-        if (!released && track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
+        if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
     }
 
     /** Swap to pre-reversed WAVs while stopped; the transport remains sample-aligned. */
@@ -139,12 +153,25 @@ internal class StemPcmMixerEngine(
                     cursor = seek
                     track.pause()
                     track.flush()
+                    epochStartFrame = seek
+                    submittedFrame = seek
+                    positionFrames = seek
+                    playbackHeadBase = playbackHeadPosition()
                     if (playing) track.play()
                 }
                 if (cursor >= totalFrames) {
-                    playing = false
-                    track.pause()
-                    positionFrames = totalFrames
+                    val framesToDrain = (totalFrames - epochStartFrame).coerceAtLeast(0L)
+                    while (
+                        playing && !released && pendingSeek == null &&
+                        ((playbackHeadPosition() - playbackHeadBase) and 0xffff_ffffL) < framesToDrain
+                    ) {
+                        Thread.sleep(4L)
+                    }
+                    if (playing && pendingSeek == null) {
+                        positionFrames = totalFrames
+                        playing = false
+                        track.pause()
+                    }
                     continue
                 }
                 val frames = minOf(BLOCK_FRAMES.toLong(), totalFrames - cursor).toInt()
@@ -172,7 +199,7 @@ internal class StemPcmMixerEngine(
                 }
                 if (offset > 0) {
                     cursor += offset / CHANNELS
-                    positionFrames = cursor
+                    submittedFrame = cursor
                 }
             }
         } catch (error: InterruptedException) {
