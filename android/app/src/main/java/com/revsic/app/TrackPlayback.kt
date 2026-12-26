@@ -3,8 +3,9 @@ package com.revsic.app
 import android.content.Context
 import android.net.Uri
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -142,21 +143,19 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
         // One progress value drives width, height, shape and content. The old version
         // nested AnimatedVisibility's horizontal expansion inside an already animated
         // width, so the two layout animations fought and made the card bulge mid-open.
-        val progress by animateFloatAsState(
-            targetValue = if (expanded) 1f else 0f,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "original-player-progress",
-        )
-        val panelWidth by animateDpAsState(
-            targetValue = 56.dp + (maxWidth - 56.dp) * progress,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        val playerTransition = updateTransition(targetState = expanded, label = "original-player-transition")
+        val panelWidth by playerTransition.animateDp(
+            transitionSpec = { tween(durationMillis = 320, easing = FastOutSlowInEasing) },
             label = "original-player-width",
-        )
-        val panelHeight by animateDpAsState(
-            targetValue = 56.dp + 66.dp * progress,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        ) { isExpanded -> if (isExpanded) maxWidth else 56.dp }
+        val panelHeight by playerTransition.animateDp(
+            transitionSpec = { tween(durationMillis = 320, easing = FastOutSlowInEasing) },
             label = "original-player-height",
-        )
+        ) { isExpanded -> if (isExpanded) 122.dp else 56.dp }
+        val progress by playerTransition.animateFloat(
+            transitionSpec = { tween(durationMillis = 320, easing = FastOutSlowInEasing) },
+            label = "original-player-content",
+        ) { isExpanded -> if (isExpanded) 1f else 0f }
         Surface(
             modifier = Modifier
                 .width(panelWidth)
