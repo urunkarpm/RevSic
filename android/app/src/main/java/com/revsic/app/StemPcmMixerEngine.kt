@@ -171,6 +171,7 @@ internal class StemPcmMixerEngine(
                     val written = track.write(mixed, offset, sampleCount - offset, AudioTrack.WRITE_BLOCKING)
                     if (written < 0) error("Audio output failed (code $written).")
                     if (written == 0) break
+                    check(written % CHANNELS == 0) { "Audio output returned a partial stereo frame." }
                     offset += written
                 }
                 if (offset > 0) {
