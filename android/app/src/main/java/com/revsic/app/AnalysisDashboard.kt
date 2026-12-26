@@ -323,7 +323,7 @@ private fun EnergyTimelineCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Track energy", style = MaterialTheme.typography.titleMedium)
+                Text("Energy across the track", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "${formatDashboardTime(selected.startSeconds)}–${formatDashboardTime(selected.endSeconds)}",
                     style = MaterialTheme.typography.labelMedium,
@@ -336,10 +336,20 @@ private fun EnergyTimelineCard(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
+        val relativeLevel = selected.relativeDb.roundToInt()
+        Text(
+            when {
+                relativeLevel > 0 -> "${relativeLevel} dB above this track's average energy"
+                relativeLevel < 0 -> "${-relativeLevel} dB below this track's average energy"
+                else -> "Around this track's average energy"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         val density = LocalDensity.current
         val touchSlop = with(density) { 8.dp.toPx() }
         Canvas(
-            modifier = Modifier.fillMaxWidth().height(166.dp)
+            modifier = Modifier.fillMaxWidth().height(190.dp)
                 .semantics {
                     contentDescription = "Interactive track energy graph. Drag or tap to inspect passages. Use accessibility actions to move between passages."
                     customActions = listOf(
