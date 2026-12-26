@@ -2,14 +2,13 @@ package com.revsic.app
 
 import android.content.Context
 import android.net.Uri
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,7 +22,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,9 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +72,7 @@ internal fun StemStudioSection(
         .getWorkInfosForUniqueWorkFlow(uniqueName)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val work = workInfos.firstOrNull()
+    val engineSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     var manifest by remember(analysisId) { mutableStateOf<StemManifest?>(null) }
     var manifestError by remember { mutableStateOf<String?>(null) }
 
@@ -123,6 +120,7 @@ internal fun StemStudioSection(
             )
             when {
                 mixer != null -> StemMixerPanel(mixer, onStemPlaybackStarted)
+                !engineSupported -> Text("Stem separation currently requires Android 10 or later.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 work?.state == WorkInfo.State.RUNNING || work?.state == WorkInfo.State.ENQUEUED || work?.state == WorkInfo.State.BLOCKED -> {
                     val progress = work.progress.getFloat(StemSeparationWorker.KEY_PROGRESS, 0f)
                     val stage = work.progress.getString(StemSeparationWorker.KEY_STAGE) ?: "Preparing separation"
@@ -137,14 +135,14 @@ internal fun StemStudioSection(
                         style = MaterialTheme.typography.bodySmall)
                     Button(onClick = {
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
-                    }, enabled = sourceUri != null, modifier = Modifier.fillMaxWidth()) { Text("Try separation again") }
+                    }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Try separation again") }
                 }
                 work?.state == WorkInfo.State.CANCELLED -> {
                     Text("Separation was cancelled. Your original analysis is unchanged.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = {
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
-                    }, enabled = sourceUri != null, modifier = Modifier.fillMaxWidth()) { Text("Create stems") }
+                    }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Create stems") }
                 }
                 manifestError != null -> Text(manifestError.orEmpty(), color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
@@ -155,7 +153,7 @@ internal fun StemStudioSection(
                     }
                     Button(
                         onClick = { sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) } },
-                        enabled = sourceUri != null,
+                        enabled = sourceUri != null && engineSupported,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Create stems on this device") }
                 }
