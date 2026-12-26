@@ -11,11 +11,7 @@ class StemPcmMathTest {
         second[4] = 2_000
         val output = ShortArray(8)
 
-        StemPcmMath.mix(
-            listOf(StemPcmMath.Input(first, 1f), StemPcmMath.Input(second, 1f)),
-            output,
-            frames = 4,
-        )
+        StemPcmMath.mix(arrayOf(first, second), floatArrayOf(1f, 1f), output, frames = 4)
 
         assertEquals(0, output[2].toInt())
         assertEquals(3_000, output[4].toInt())
@@ -26,11 +22,7 @@ class StemPcmMathTest {
         val second = ShortArray(8) { 2_000 }
         val output = ShortArray(8)
 
-        StemPcmMath.mix(
-            listOf(StemPcmMath.Input(first, 0f), StemPcmMath.Input(second, 1f)),
-            output,
-            frames = 4,
-        )
+        StemPcmMath.mix(arrayOf(first, second), floatArrayOf(0f, 1f), output, frames = 4)
 
         assertEquals(2_000, output[0].toInt())
     }
@@ -38,18 +30,14 @@ class StemPcmMathTest {
     @Test fun gainScalesSignal() {
         val input = ShortArray(8) { 10_000 }
         val output = ShortArray(8)
-        StemPcmMath.mix(listOf(StemPcmMath.Input(input, 0.25f)), output, frames = 4)
+        StemPcmMath.mix(arrayOf(input), floatArrayOf(0.25f), output, frames = 4)
         assertEquals(2_500, output[0].toInt())
     }
 
     @Test fun sumClipsAtPcm16Limits() {
         val loud = ShortArray(8) { 30_000 }
         val output = ShortArray(8)
-        StemPcmMath.mix(
-            listOf(StemPcmMath.Input(loud, 1f), StemPcmMath.Input(loud, 1f)),
-            output,
-            frames = 4,
-        )
+        StemPcmMath.mix(arrayOf(loud, loud), floatArrayOf(1f, 1f), output, frames = 4)
         assertEquals(Short.MAX_VALUE.toInt(), output[0].toInt())
     }
 }
