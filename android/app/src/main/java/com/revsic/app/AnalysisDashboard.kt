@@ -245,6 +245,8 @@ private fun TrackDetailSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        ArrangementChangesCard(result.structureBoundaries)
+
         Text("Sound texture", style = MaterialTheme.typography.titleMedium)
         SoundBalanceCard(result.soundProfileTimeline)
         Text(
@@ -418,6 +420,46 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
             TextButton(onClick = { selectedIndex = (activeIndex + 1).coerceAtMost(ordered.lastIndex) },
                 enabled = activeIndex < ordered.lastIndex) {
                 Text("Next")
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ArrangementChangesCard(boundaries: List<com.revsic.app.data.StructureBoundary>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Arrangement shifts", style = MaterialTheme.typography.titleMedium)
+        if (boundaries.isEmpty()) {
+            DashboardCard {
+                Text(
+                    "No sustained change stands out in the measured pitch balance and broad texture. Explore the energy curve for smaller movements.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        } else {
+            boundaries.take(6).forEach { boundary ->
+                DashboardCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Candidate shift",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            formatDashboardTime(boundary.timeSeconds),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        "The measured pitch balance or broad sound texture changes around this point. Listen for what enters, leaves or changes role.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
             }
         }
     }
