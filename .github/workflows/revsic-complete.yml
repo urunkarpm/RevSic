@@ -67,11 +67,10 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Set up Android SDK and native toolchain
-        uses: android-actions/setup-android@v3
-
       - name: Install native build tools
-        run: sdkmanager "ndk;27.2.12479018" "cmake;3.22.1"
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager --install "ndk;27.2.12479018" "cmake;3.22.1"
 
       - name: Run on-device DSP tests
         env:
