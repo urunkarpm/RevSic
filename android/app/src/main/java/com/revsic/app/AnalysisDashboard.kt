@@ -143,13 +143,13 @@ private fun OverviewSection(
             SignalMiniCard(
                 title = "Tempo",
                 value = result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "Compare options",
-                note = if ((result.tempoConfidence ?: 0.0) < 0.25) "Several pulse readings" else "Estimated pulse", 
+                note = if ((result.tempoConfidence ?: 0.0) < 0.25) "Several pulse readings" else "Estimated pulse",
                 modifier = Modifier.weight(1f),
             )
             SignalMiniCard(
                 title = "Key",
                 value = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) "Explore harmony" else result.estimatedKey ?: "Explore harmony",
-                note = "Pitch-centre estimate", 
+                note = "Pitch-centre estimate",
                 modifier = Modifier.weight(1f),
             )
         }
@@ -545,7 +545,7 @@ private fun TempoDetailCard(result: AnalysisResult) {
     DashboardCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "No single pulse stands out", 
+                result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "No single pulse stands out",
                 style = MaterialTheme.typography.headlineSmall,
             )
             ConfidenceMeter(confidence, if (confidence < 0.25) "Compare pulse candidates" else "Estimate strength")
