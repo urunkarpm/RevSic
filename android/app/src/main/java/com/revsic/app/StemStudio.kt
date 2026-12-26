@@ -405,6 +405,8 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
             runCatching {
                 effect.setReverbLevel((-9000 + (reverbValue * 11000f)).toInt().toShort())
                 effect.enabled = reverbValue > 0f
+            }.onFailure {
+                playbackError = "Device reverb is unavailable. Other playback controls are still usable."
             }
         }
     }
@@ -458,6 +460,8 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
                 effect.enabled = reverbValue > 0f
                 reverbs[name] = effect
             }
+        }.onFailure {
+            playbackError = "Device reverb is unavailable. Other playback controls are still usable."
         }
     }
 
