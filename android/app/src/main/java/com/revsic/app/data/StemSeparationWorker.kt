@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedInputStream
@@ -53,12 +55,14 @@ class StemSeparationWorker(
         val separationId = inputData.getString(KEY_SEPARATION_ID) ?: id.toString()
         val tempDir = File(applicationContext.cacheDir, "revsic-stems-$separationId")
         val outputDir = File(applicationContext.filesDir, "stem-studio/$separationId")
+        val stagingDir = File(applicationContext.filesDir, "stem-studio/.staging-$separationId-$id")
         val pcm16 = File(tempDir, "decoded.pcm")
         val rawFloat = File(tempDir, "input.f32")
         val prepared = File(tempDir, "prepared.f32")
 
         return try {
             tempDir.mkdirs()
+            stagingDir.deleteRecursively()
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 "Stem Studio currently requires Android 10 or later on this separation engine."
             }
@@ -108,32 +112,33 @@ class StemSeparationWorker(
             rawFloat.delete()
 
             setStage("Loading local separation model", 0.30f)
-            NativeEngine.loadModel(model.absolutePath)
-            outputDir.deleteRecursively()
-            check(outputDir.mkdirs() || outputDir.isDirectory) { "RevSic could not create the stem output folder." }
-
+            check(stagingDir.mkdirs() || stagingDir.isDirectory) { "RevSic could not create a temporary stem folder." }
             setStage("Separating vocals, rhythm and instrument layers", 0.32f)
             val selected = setOf("vocals", "drums", "bass", "guitar", "piano", "other")
-            NativeEngine.separate(
-                prepared = prepared.absolutePath,
-                outputDirectory = outputDir.absolutePath,
-                selected = selected,
-                segmentThreads = 1,
-                computeThreads = 0,
-                useGpu = true,
-                listener = NativeEngine.ProgressListener { fraction, stage ->
-                    val progress = 0.32f + fraction.coerceIn(0f, 1f) * 0.66f
-                    setProgressAsync(workDataOf(KEY_PROGRESS to progress, KEY_STAGE to stage))
-                    !isStopped
-                },
-            )
+            // JNI model and cancellation state are process-global. Serialize all
+            // model loads and inference, and use the engine's supported CPU path.
+            NativeEngineGate.mutex.withLock {
+                currentCoroutineContext().ensureActive()
+                NativeEngine.loadModel(model.absolutePath)
+                NativeEngine.separate(
+                    prepared = prepared.absolutePath,
+                    outputDirectory = stagingDir.absolutePath,
+                    selected = selected,
+                    segmentThreads = 1,
+                    computeThreads = 0,
+                    useGpu = false,
+                    listener = NativeEngine.ProgressListener { fraction, stage ->
+                        val progress = 0.32f + fraction.coerceIn(0f, 1f) * 0.66f
+                        setProgressAsync(workDataOf(KEY_PROGRESS to progress, KEY_STAGE to stage))
+                        !isStopped
+                    },
+                )
+            }
             prepared.delete()
 
             val stems = selected.associateWith { name ->
-                File(outputDir, "$name.wav").also { file ->
-                    check(file.isFile && file.length() > WAV_HEADER_BYTES) {
-                        "The separation engine did not produce a usable $name stem."
-                    }
+                File(stagingDir, "$name.wav").also { file ->
+                    validateStemWav(file, decoded.durationSeconds, name)
                 }
             }
             val manifest = JSONObject()
@@ -144,28 +149,89 @@ class StemSeparationWorker(
                 .put("engine", "Demucs v4 htdemucs_6s")
                 .put("generated_at", Instant.now().toString())
                 .put("duration_seconds", decoded.durationSeconds)
+                .put("sample_rate_hz", 44_100)
+                .put("channels", 2)
+                .put("bit_depth", 16)
                 .put("stems", JSONArray().also { array ->
                     stems.forEach { (name, file) ->
-                        array.put(JSONObject().put("name", name).put("path", file.absolutePath).put("bytes", file.length()))
+                        array.put(JSONObject().put("name", name)
+                            .put("path", File(outputDir, file.name).absolutePath).put("bytes", file.length()))
                     }
                 })
-            File(outputDir, MANIFEST_NAME).writeText(manifest.toString(2))
+            // Manifest paths describe the final location, not the staging folder.
+            File(stagingDir, MANIFEST_NAME).writeText(manifest.toString(2))
+            val backupDir = File(outputDir.parentFile, ".backup-$separationId-$id")
+            backupDir.deleteRecursively()
+            if (outputDir.exists()) {
+                check(outputDir.renameTo(backupDir)) { "The previous stems could not be safely preserved." }
+            }
+            if (!stagingDir.renameTo(outputDir)) {
+                if (backupDir.exists()) backupDir.renameTo(outputDir)
+                error("New stems could not be installed; the previous result was preserved.")
+            }
+            backupDir.deleteRecursively()
             setStage("Stems ready", 1f)
             Result.success(workDataOf(KEY_OUTPUT_DIR to outputDir.absolutePath, KEY_SEPARATION_ID to separationId))
         } catch (cancelled: CancellationException) {
-            outputDir.deleteRecursively()
+            stagingDir.deleteRecursively()
             throw cancelled
         } catch (error: UnsatisfiedLinkError) {
-            outputDir.deleteRecursively()
+            stagingDir.deleteRecursively()
             Result.failure(workDataOf(KEY_ERROR to "Stem Studio's native engine is unavailable on this device build."))
         } catch (error: Exception) {
-            outputDir.deleteRecursively()
+            stagingDir.deleteRecursively()
             Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Stem separation could not be completed.")))
         } finally {
             pcm16.delete()
             rawFloat.delete()
             prepared.delete()
             tempDir.deleteRecursively()
+            // Keep outputDir: it is the last successfully promoted result.
+        }
+    }
+
+    private fun validateStemWav(file: File, expectedDuration: Double, name: String) {
+        check(file.isFile && file.length() > WAV_HEADER_BYTES) { "The $name stem is missing or empty." }
+        RandomAccessFile(file, "r").use { wav ->
+            fun ascii(offset: Long, size: Int): String {
+                val bytes = ByteArray(size)
+                wav.seek(offset)
+                wav.readFully(bytes)
+                return bytes.toString(Charsets.US_ASCII)
+            }
+            fun u16(): Int = wav.readUnsignedByte() or (wav.readUnsignedByte() shl 8)
+            fun u32(): Long = wav.readUnsignedByte().toLong() or
+                (wav.readUnsignedByte().toLong() shl 8) or
+                (wav.readUnsignedByte().toLong() shl 16) or
+                (wav.readUnsignedByte().toLong() shl 24)
+            check(ascii(0, 4) == "RIFF" && ascii(8, 4) == "WAVE") { "$name is not a WAV file." }
+            var cursor = 12L
+            var validFormat = false
+            var dataBytes = 0L
+            while (cursor + 8L <= wav.length()) {
+                wav.seek(cursor)
+                val chunk = ByteArray(4).also(wav::readFully).toString(Charsets.US_ASCII)
+                val size = u32()
+                val start = cursor + 8L
+                check(start + size <= wav.length()) { "$name has a truncated WAV chunk." }
+                if (chunk == "fmt ") {
+                    check(size >= 16L) { "$name has an incomplete WAV format chunk." }
+                    val format = u16()
+                    val channels = u16()
+                    val sampleRate = u32()
+                    wav.seek(start + 14L)
+                    val bits = u16()
+                    validFormat = format == 1 && channels == 2 && sampleRate == 44_100L && bits == 16
+                } else if (chunk == "data") dataBytes = size
+                cursor = start + size + (size and 1L)
+            }
+            check(validFormat && dataBytes > 0L && dataBytes % 4L == 0L) {
+                "$name has an unsupported or malformed PCM WAV format."
+            }
+            val actualDuration = dataBytes.toDouble() / (44_100.0 * 4.0)
+            check(kotlin.math.abs(actualDuration - expectedDuration) <= maxOf(1.0, expectedDuration * 0.03)) {
+                "$name duration does not match the source track."
+            }
         }
     }
 
@@ -317,6 +383,11 @@ internal class StemModelStore(context: Context) {
         private const val MODEL_SHA256 = "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411"
         private const val MAX_MODEL_BYTES = 100L * 1024 * 1024
     }
+}
+
+/** Shared JNI model/cancellation state: never run two native jobs concurrently. */
+private object NativeEngineGate {
+    val mutex = Mutex()
 }
 
 /** Enqueue one persistent separation job for the source file already selected by the user. */
