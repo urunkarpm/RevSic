@@ -118,7 +118,7 @@ internal fun StemStudioSection(
                 }
             }
             Text(
-                "Create local AI-separated stems, then mute, solo or rebalance vocals, drums, bass and the remaining instruments.",
+                "Create local AI-separated stems, then mute, solo or rebalance vocals, drums, bass and the remaining instruments. First use downloads a verified 55 MB model; it stays on this device.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             when {
