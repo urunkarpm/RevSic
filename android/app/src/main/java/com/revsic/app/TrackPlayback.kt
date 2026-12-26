@@ -2,14 +2,10 @@ package com.revsic.app
 
 import android.content.Context
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +16,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -43,6 +41,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -139,80 +139,42 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
         }
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        // One progress value drives width, height, shape and content. The old version
+        // nested AnimatedVisibility's horizontal expansion inside an already animated
+        // width, so the two layout animations fought and made the card bulge mid-open.
+        val progress by animateFloatAsState(
+            targetValue = if (expanded) 1f else 0f,
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "original-player-progress",
+        )
         val panelWidth by animateDpAsState(
-            targetValue = if (expanded) maxWidth else 56.dp,
+            targetValue = 56.dp + (maxWidth - 56.dp) * progress,
             animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
             label = "original-player-width",
         )
+        val panelHeight by animateDpAsState(
+            targetValue = 56.dp + 54.dp * progress,
+            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            label = "original-player-height",
+        )
         Surface(
-            modifier = Modifier.width(panelWidth).clip(RoundedCornerShape(if (expanded) 22.dp else 28.dp)),
-            shape = RoundedCornerShape(if (expanded) 22.dp else 28.dp),
+            modifier = Modifier
+                .width(panelWidth)
+                .height(panelHeight)
+                .clip(RoundedCornerShape(28.dp - 6.dp * progress)),
+            shape = RoundedCornerShape(28.dp - 6.dp * progress),
             color = RevSicColors.elevatedSurface,
             contentColor = RevSicColors.ivory,
-            shadowElevation = 12.dp,
+            shadowElevation = 8.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, RevSicColors.border.copy(alpha = 0.55f)),
         ) {
-            if (expanded) {
-                AnimatedVisibility(
-                    visible = true,
-                    enter = fadeIn(tween(180, delayMillis = 70)) +
-                        expandHorizontally(expandFrom = Alignment.Start, animationSpec = tween(260)),
-                    exit = fadeOut(tween(90)) +
-                        shrinkHorizontally(shrinkTowards = Alignment.Start, animationSpec = tween(180)),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            IconButton(onClick = controller::togglePlayback) {
-                                Icon(
-                                    imageVector = if (controller.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                                    contentDescription = if (controller.isPlaying) "Pause track" else "Play track",
-                                    tint = RevSicColors.chartreuse,
-                                )
-                            }
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp),
-                            ) {
-                                Text("Original mix", style = MaterialTheme.typography.titleSmall,
-                                    color = RevSicColors.ivory)
-                                Text(
-                                    if (controller.isPlaying) "Playing" else "Ready when you are",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = RevSicColors.mutedSage,
-                                )
-                            }
-                            Text(
-                                "${formatPlaybackTime(controller.positionMs)} / ${formatPlaybackTime(controller.durationMs)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = RevSicColors.mutedSage,
-                            )
-                            IconButton(onClick = { expanded = false }) {
-                                Icon(Icons.Default.Close, contentDescription = "Collapse player",
-                                    tint = RevSicColors.mutedSage)
-                            }
-                        }
-                        Slider(
-                            value = controller.positionMs.toFloat().coerceIn(
-                                0f, controller.durationMs.coerceAtLeast(1L).toFloat(),
-                            ),
-                            onValueChange = { controller.seekTo(it.toLong()) },
-                            valueRange = 0f..controller.durationMs.coerceAtLeast(1L).toFloat(),
-                            enabled = controller.durationMs > 0L,
-                        )
-                        controller.error?.let {
-                            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        }
-                    }
-                }
-            } else {
+            Box(Modifier.fillMaxSize()) {
+                // The compact affordance stays anchored at the left edge throughout.
                 Box(
-                    modifier = Modifier.size(56.dp).clickable { expanded = true },
+                    modifier = Modifier
+                        .size(56.dp)
+                        .alpha(1f - progress)
+                        .clickable(enabled = !expanded) { expanded = true },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -220,6 +182,61 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
                         contentDescription = "Expand original mix player",
                         tint = RevSicColors.chartreuse,
                     )
+                }
+
+                // Keep expanded content at its final width while the parent reveals it.
+                // This prevents text and controls from reflowing on every animation frame.
+                Column(
+                    modifier = Modifier
+                        .requiredWidth(maxWidth)
+                        .graphicsLayer { alpha = progress }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconButton(onClick = controller::togglePlayback) {
+                            Icon(
+                                imageVector = if (controller.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                                contentDescription = if (controller.isPlaying) "Pause track" else "Play track",
+                                tint = RevSicColors.chartreuse,
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text("Original mix", style = MaterialTheme.typography.titleSmall,
+                                color = RevSicColors.ivory)
+                            Text(
+                                if (controller.isPlaying) "Playing" else "Ready when you are",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = RevSicColors.mutedSage,
+                            )
+                        }
+                        Text(
+                            "${formatPlaybackTime(controller.positionMs)} / ${formatPlaybackTime(controller.durationMs)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = RevSicColors.mutedSage,
+                        )
+                        IconButton(onClick = { expanded = false }) {
+                            Icon(Icons.Default.Close, contentDescription = "Collapse player",
+                                tint = RevSicColors.mutedSage)
+                        }
+                    }
+                    Slider(
+                        value = controller.positionMs.toFloat().coerceIn(
+                            0f, controller.durationMs.coerceAtLeast(1L).toFloat(),
+                        ),
+                        onValueChange = { controller.seekTo(it.toLong()) },
+                        valueRange = 0f..controller.durationMs.coerceAtLeast(1L).toFloat(),
+                        enabled = controller.durationMs > 0L,
+                    )
+                    controller.error?.let {
+                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
         }
