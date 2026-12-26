@@ -10,10 +10,14 @@ import math
 from collections.abc import Sequence
 from statistics import median
 
+MAX_STRUCTURE_FRAMES = 512
+
 
 def _validated_vectors(features: Sequence[Sequence[float]]) -> list[list[float]]:
     if isinstance(features, (str, bytes)) or not isinstance(features, Sequence):
         raise ValueError("Features must be a sequence of numeric vectors.")
+    if len(features) > MAX_STRUCTURE_FRAMES:
+        raise ValueError(f"Structure analysis is limited to {MAX_STRUCTURE_FRAMES} feature frames.")
     vectors: list[list[float]] = []
     width = None
     for vector in features:
@@ -35,10 +39,13 @@ def _validated_vectors(features: Sequence[Sequence[float]]) -> list[list[float]]
 
 def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     """Return bounded cosine similarity; zero vectors are treated as dissimilar."""
-    if len(left) != len(right) or not left:
-        raise ValueError("Vectors must have the same non-zero width.")
-    if any(not math.isfinite(value) for value in (*left, *right)):
-        raise ValueError("Vector values must be finite.")
+    if (isinstance(left, (str, bytes)) or isinstance(right, (str, bytes))
+            or not isinstance(left, Sequence) or not isinstance(right, Sequence)
+            or len(left) != len(right) or not left):
+        raise ValueError("Vectors must be numeric sequences with the same non-zero width.")
+    if any(isinstance(value, bool) or not isinstance(value, (int, float))
+           or not math.isfinite(value) for vector in (left, right) for value in vector):
+        raise ValueError("Vector values must be finite numbers.")
     numerator = sum(a * b for a, b in zip(left, right))
     left_norm = math.sqrt(sum(value * value for value in left))
     right_norm = math.sqrt(sum(value * value for value in right))
