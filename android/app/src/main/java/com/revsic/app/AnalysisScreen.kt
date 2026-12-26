@@ -106,10 +106,16 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         }
     }
 
+    val activeAnalysisId = state.activeJob?.id
     val playbackUri = state.activeJob?.takeIf { it.result != null }?.let { job ->
         job.sourceUri?.let(Uri::parse) ?: selectedUri?.takeIf { selectedName == job.filename }
     }
-    val playbackController = remember(playbackUri) { playbackUri?.let { TrackPlaybackController(context, it) } }
+    // A player belongs to one analysis selection, not merely to a URI. Keying by both
+    // prevents a previous analysis' ExoPlayer instance surviving a library switch,
+    // including relinked/reused content URIs.
+    val playbackController = remember(activeAnalysisId, playbackUri) {
+        playbackUri?.let { TrackPlaybackController(context, it) }
+    }
     DisposableEffect(playbackController) {
         onDispose { playbackController?.release() }
     }
