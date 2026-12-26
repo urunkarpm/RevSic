@@ -24,7 +24,18 @@ The next implementation layer must:
 1. Decode the selected source to interleaved float32 PCM using the existing Android media decoder.
 2. Run prepareInput and separate on a durable background worker, with cancellation and progress.
 3. Persist output file paths and model version with the local analysis history; delete temporary PCM and allow users to delete generated stems.
-4. Mix stems from one shared transport clock. Mute, solo and per-stem gain must not desynchronise playback. Keep the original mix available for A/B.
-5. Add tests for malformed outputs, cancellation, missing model, model checksum failure, file cleanup and playback state transitions.
+4. Mix stems from one shared transport clock and one Android AudioTrack output. Read bounded PCM blocks from every WAV at the same frame cursor; do not use one independent player per stem.
+5. Keep per-stem gain, mute and solo in the shared mixer. Validate PCM format, sample rate, channel count and frame count before playback.
+6. Preserve the original mix for A/B. Validate synchronisation with generated impulse fixtures and physical-device listening under load.
+7. Add tests for malformed outputs, cancellation, missing model, model checksum failure, file cleanup and playback state transitions.
+
+## Current shared-mixer implementation notes
+
+- All stems are streamed from disk in lockstep into one AudioTrack. Memory use is bounded by fixed PCM block buffers, not the duration of the track.
+- The mixer sums matching stereo PCM16 frames and clamps output to PCM16 limits. Mute, solo and gain are applied before each block is written.
+- Speed currently changes the AudioTrack playback rate, so speed and pitch move together. Independent pitch shifting is withheld until a proper time-stretch implementation can preserve synchronisation.
+- Reverse uses pre-reversed WAV files and the same shared mixer clock.
+- Reverb is attached to the shared AudioTrack audio session and remains device-effect dependent.
+- This is a playback-synchronisation correction, not validation of Demucs separation fidelity. Real-device playback and blind listening remain mandatory release gates.
 
 No APK is produced by this change.
