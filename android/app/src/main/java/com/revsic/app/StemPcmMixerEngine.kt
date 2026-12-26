@@ -1,0 +1,299 @@
+package com.revsic.app
+
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.roundToInt
+
+/**
+ * Streams all stems through one AudioTrack. Every stem is read at the same
+ * source-frame cursor, so no independent decoder clocks or drift correction
+ * are involved. PCM buffers are bounded to BLOCK_FRAMES regardless of track
+ * duration.
+ */
+internal class StemPcmMixerEngine(
+    stems: List<StemTrackFile>,
+) {
+    private val lock = Any()
+    private var sources = stems.map { PcmStemSource(it.name, it.file) }
+    private val gains = stems.associate { it.name to 1f }.toMutableMap()
+    private val muted = stems.associate { it.name to false }.toMutableMap()
+    private val solo = stems.associate { it.name to false }.toMutableMap()
+    private val sampleRate = SAMPLE_RATE
+    private val totalFrames = sources.minOfOrNull { it.frameCount } ?: 0L
+    private val minBufferBytes = AudioTrack.getMinBufferSize(
+        sampleRate, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT,
+    ).coerceAtLeast(BLOCK_FRAMES * CHANNELS * 2)
+    private val track = AudioTrack.Builder()
+        .setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build(),
+        )
+        .setAudioFormat(
+            AudioFormat.Builder()
+                .setSampleRate(sampleRate)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .build(),
+        )
+        .setBufferSizeInBytes(maxOf(minBufferBytes, BLOCK_FRAMES * CHANNELS * 2 * 4))
+        .setTransferMode(AudioTrack.MODE_STREAM)
+        .build()
+
+    @Volatile private var released = false
+    @Volatile private var playing = false
+    @Volatile private var positionFrames = 0L
+    @Volatile private var pendingSeek: Long? = null
+    @Volatile private var speed = 1f
+    private var writer: Thread? = null
+
+    val durationMs: Long get() = totalFrames * 1000L / sampleRate
+    val positionMs: Long get() = positionFrames * 1000L / sampleRate
+    val isPlaying: Boolean get() = playing
+    val audioSessionId: Int get() = track.audioSessionId
+
+    init {
+        require(sources.isNotEmpty()) { "No separated stems were supplied." }
+        require(sources.all { it.frameCount == totalFrames }) {
+            "The separated stems have different durations and cannot be synchronised."
+        }
+        require(totalFrames > 0L) { "The separated stems contain no audio frames." }
+    }
+
+    fun setChannel(name: String, gain: Float, isMuted: Boolean, isSolo: Boolean) {
+        synchronized(lock) {
+            gains[name] = gain.coerceIn(0f, 1f)
+            muted[name] = isMuted
+            solo[name] = isSolo
+        }
+    }
+
+    fun setSpeed(value: Float) {
+        speed = value.coerceIn(0.5f, 1.5f)
+        track.playbackRate = (sampleRate * speed).roundToInt()
+    }
+
+    fun seekTo(milliseconds: Long) {
+        pendingSeek = (milliseconds.coerceIn(0L, durationMs) * sampleRate / 1000L)
+        if (!playing) {
+            positionFrames = pendingSeek ?: 0L
+        }
+    }
+
+    fun play() {
+        if (released || playing) return
+        if (positionFrames >= totalFrames) seekTo(0L)
+        playing = true
+        track.play()
+        if (writer?.isAlive != true) {
+            writer = Thread(::writeLoop, "RevSic-PcmMixer").apply {
+                priority = Thread.MAX_PRIORITY
+                start()
+            }
+        }
+    }
+
+    fun pause() {
+        playing = false
+        if (!released && track.playState == AudioTrack.PLAYSTATE_PLAYING) track.pause()
+    }
+
+    /** Swap to pre-reversed WAVs while stopped; the transport remains sample-aligned. */
+    fun replaceFiles(files: Map<String, File>) {
+        pause()
+        synchronized(lock) {
+            val replacements = sources.map { source ->
+                val file = files[source.name] ?: source.file
+                PcmStemSource(source.name, file)
+            }
+            require(replacements.all { it.frameCount == totalFrames }) {
+                "The reversed audio does not match the original duration."
+            }
+            sources.forEach(PcmStemSource::close)
+            sources = replacements
+            pendingSeek = null
+            track.flush()
+        }
+    }
+
+    private fun writeLoop() {
+        val pcmBuffers = Array(sources.size) { ShortArray(BLOCK_FRAMES * CHANNELS) }
+        val mixed = ShortArray(BLOCK_FRAMES * CHANNELS)
+        var cursor = positionFrames
+        try {
+            while (!released) {
+                if (!playing) {
+                    Thread.sleep(8L)
+                    continue
+                }
+                val seek = pendingSeek
+                if (seek != null) {
+                    cursor = seek
+                    pendingSeek = null
+                    track.pause()
+                    track.flush()
+                    if (playing) track.play()
+                }
+                if (cursor >= totalFrames) {
+                    playing = false
+                    track.pause()
+                    positionFrames = totalFrames
+                    continue
+                }
+                val frames = minOf(BLOCK_FRAMES.toLong(), totalFrames - cursor).toInt()
+                val snapshot = synchronized(lock) {
+                    sources.mapIndexed { index, source ->
+                        source.read(cursor, frames, pcmBuffers[index])
+                        val activeSolo = solo.values.any { it }
+                        StemMixSnapshot(
+                            pcm = pcmBuffers[index],
+                            gain = when {
+                                muted[source.name] == true -> 0f
+                                activeSolo && solo[source.name] != true -> 0f
+                                else -> gains[source.name] ?: 1f
+                            },
+                        )
+                    }
+                }
+                StemPcmMath.mix(snapshot, mixed, frames)
+                var offset = 0
+                val sampleCount = frames * CHANNELS
+                while (offset < sampleCount && playing && !released) {
+                    val written = track.write(mixed, offset, sampleCount - offset, AudioTrack.WRITE_BLOCKING)
+                    if (written < 0) error("Audio output failed (code $written).")
+                    if (written == 0) break
+                    offset += written
+                }
+                if (offset > 0) {
+                    cursor += offset / CHANNELS
+                    positionFrames = cursor
+                }
+            }
+        } catch (error: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (error: Exception) {
+            playing = false
+            runCatching { track.pause() }
+        }
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        playing = false
+        runCatching { track.pause(); track.flush(); track.stop() }
+        writer?.interrupt()
+        runCatching { writer?.join(500L) }
+        runCatching { track.release() }
+        sources.forEach(PcmStemSource::close)
+    }
+
+    private data class StemMixSnapshot(val pcm: ShortArray, val gain: Float)
+
+    private class PcmStemSource(val name: String, val file: File) {
+        private val input = RandomAccessFile(file, "r")
+        private val dataOffset: Long
+        private val dataBytes: Long
+        val frameCount: Long
+
+        init {
+            require(input.length() >= 44L)
+            fun readAscii(offset: Long, size: Int): String {
+                val bytes = ByteArray(size)
+                input.seek(offset)
+                input.readFully(bytes)
+                return bytes.toString(Charsets.US_ASCII)
+            }
+            require(readAscii(0, 4) == "RIFF" && readAscii(8, 4) == "WAVE") {
+                "$name is not a WAV file."
+            }
+            var cursor = 12L
+            var foundFormat = false
+            var foundData = false
+            var dataStart = 0L
+            var bytes = 0L
+            while (cursor + 8L <= input.length()) {
+                input.seek(cursor)
+                val chunk = ByteArray(4).also(input::readFully).toString(Charsets.US_ASCII)
+                val size = readU32()
+                val start = cursor + 8L
+                require(start + size <= input.length()) { "$name contains a truncated WAV chunk." }
+                when (chunk) {
+                    "fmt " -> {
+                        require(size >= 16L)
+                        val format = readU16(start)
+                        val channels = readU16(start + 2L)
+                        val rate = readU32(start + 4L)
+                        val bits = readU16(start + 14L)
+                        require(format == 1 && channels == 2 && rate == SAMPLE_RATE.toLong() && bits == 16) {
+                            "$name must be stereo 44.1 kHz PCM16."
+                        }
+                        foundFormat = true
+                    }
+                    "data" -> {
+                        dataStart = start
+                        bytes = size
+                        foundData = true
+                    }
+                }
+                cursor = start + size + (size and 1L)
+            }
+            require(foundFormat && foundData && bytes > 0L && bytes % 4L == 0L) {
+                "$name has no valid PCM data."
+            }
+            dataOffset = dataStart
+            dataBytes = bytes
+            frameCount = dataBytes / (CHANNELS * 2L)
+        }
+
+        fun read(startFrame: Long, frames: Int, destination: ShortArray) {
+            val byteCount = frames * CHANNELS * 2
+            val bytes = ByteArray(byteCount)
+            input.seek(dataOffset + startFrame * CHANNELS * 2L)
+            input.readFully(bytes)
+            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            for (index in 0 until frames * CHANNELS) destination[index] = buffer.short
+        }
+
+        private fun readU16(offset: Long): Int {
+            input.seek(offset)
+            return input.readUnsignedByte() or (input.readUnsignedByte() shl 8)
+        }
+
+        private fun readU32(): Long =
+            input.readUnsignedByte().toLong() or
+                (input.readUnsignedByte().toLong() shl 8) or
+                (input.readUnsignedByte().toLong() shl 16) or
+                (input.readUnsignedByte().toLong() shl 24)
+
+        fun close() = input.close()
+    }
+
+    companion object {
+        private const val SAMPLE_RATE = 44_100
+        private const val CHANNELS = 2
+        private const val BLOCK_FRAMES = 2_048
+    }
+}
+
+/** Pure PCM summing logic, separately testable without Android audio hardware. */
+internal object StemPcmMath {
+    internal data class Input(val samples: ShortArray, val gain: Float)
+
+    fun mix(inputs: List<Input>, output: ShortArray, frames: Int) {
+        val sampleCount = frames * 2
+        require(inputs.all { it.samples.size >= sampleCount })
+        require(output.size >= sampleCount)
+        for (index in 0 until sampleCount) {
+            var sum = 0f
+            inputs.forEach { sum += it.samples[index] * it.gain.coerceIn(0f, 1f) }
+            output[index] = sum.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
+        }
+    }
+}
