@@ -110,7 +110,9 @@ def detect_novelty_boundaries(
     for index, (frame_index, score) in enumerate(scores):
         before = scores[index - 1][1] if index else float("-inf")
         after = scores[index + 1][1] if index + 1 < len(scores) else float("-inf")
-        if score >= threshold and score >= before and score >= after:
+        # Pick one deterministic edge of a plateau rather than emitting a
+        # boundary at every frame of a sustained high-novelty region.
+        if score >= threshold and score >= before and score > after:
             local_peaks.append((frame_index, score))
 
     selected: list[tuple[int, float]] = []
