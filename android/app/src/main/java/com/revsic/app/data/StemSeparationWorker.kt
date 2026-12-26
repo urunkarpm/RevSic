@@ -315,7 +315,8 @@ internal class StemModelStore(context: Context) {
 
     suspend fun ensureModel(onProgress: suspend (Float) -> Unit): File = withContext(Dispatchers.IO) {
         val coroutineContext = currentCoroutineContext()
-        if (isValidModel(modelFile)) return@withContext modelFile
+        downloadMutex.withLock {
+        if (isValidModel(modelFile)) return@withLock modelFile
         modelFile.parentFile?.mkdirs()
         val partial = File(modelFile.parentFile, "$MODEL_FILENAME.download")
         partial.delete()
@@ -358,6 +359,7 @@ internal class StemModelStore(context: Context) {
         } finally {
             connection.disconnect()
         }
+        }
     }
 
     private fun isValidModel(file: File): Boolean =
@@ -377,6 +379,7 @@ internal class StemModelStore(context: Context) {
     }
 
     companion object {
+        private val downloadMutex = Mutex()
         const val MODEL_VERSION = "htdemucs_6s-v4.1.0"
         private const val MODEL_FILENAME = "5c90dfd2.safetensors"
         private const val MODEL_URL = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors"
