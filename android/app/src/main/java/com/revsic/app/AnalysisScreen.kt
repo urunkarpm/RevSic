@@ -291,9 +291,10 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         }
         if (playbackController != null && state.activeJob?.result != null) {
             Box(
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(start = 20.dp, end = 20.dp, vertical = 8.dp)
                     .padding(bottom = 76.dp),
             ) {
                 TrackPlaybackPanel(playbackController)
@@ -316,6 +317,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 RevSicNavigationItem(
                     label = "Analyse",
                     selected = selectedTab == 0,
+                    activeColor = RevSicColors.chartreuse,
                     icon = Icons.Outlined.GraphicEq,
                     onClick = {
                         if (selectedTab != 0) UiSoundEffects.play(context, UiSound.TAP)
@@ -325,6 +327,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 RevSicNavigationItem(
                     label = "History",
                     selected = selectedTab == 1,
+                    activeColor = RevSicColors.cyan,
                     icon = Icons.Outlined.History,
                     onClick = {
                         if (selectedTab != 1) UiSoundEffects.play(context, UiSound.TAP)
@@ -334,6 +337,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 RevSicNavigationItem(
                     label = "Settings",
                     selected = selectedTab == 2,
+                    activeColor = RevSicColors.coral,
                     icon = Icons.Outlined.Settings,
                     onClick = {
                         if (selectedTab != 2) UiSoundEffects.play(context, UiSound.TAP)
@@ -350,6 +354,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
 private fun RevSicNavigationItem(
     label: String,
     selected: Boolean,
+    activeColor: Color,
     icon: ImageVector,
     onClick: () -> Unit,
 ) {
@@ -364,7 +369,7 @@ private fun RevSicNavigationItem(
             .width(itemWidth)
             .height(56.dp)
             .clip(CircleShape)
-            .background(if (selected) RevSicColors.chartreuse else Color.Transparent)
+            .background(if (selected) activeColor else Color.Transparent)
             .clickable(role = Role.Tab, onClick = onClick)
             .semantics {
                 contentDescription = label
