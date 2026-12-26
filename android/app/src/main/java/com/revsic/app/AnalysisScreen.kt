@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -314,7 +315,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 RevSicNavigationItem(
                     label = "Analyse",
                     selected = selectedTab == 0,
-                    icon = { androidx.compose.material3.Icon(Icons.Outlined.GraphicEq, contentDescription = null) },
+                    icon = Icons.Outlined.GraphicEq,
                     onClick = {
                         if (selectedTab != 0) UiSoundEffects.play(context, UiSound.TAP)
                         selectedTab = 0
@@ -323,7 +324,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 RevSicNavigationItem(
                     label = "History",
                     selected = selectedTab == 1,
-                    icon = { androidx.compose.material3.Icon(Icons.Outlined.History, contentDescription = null) },
+                    icon = Icons.Outlined.History,
                     onClick = {
                         if (selectedTab != 1) UiSoundEffects.play(context, UiSound.TAP)
                         selectedTab = 1
@@ -332,7 +333,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 RevSicNavigationItem(
                     label = "Settings",
                     selected = selectedTab == 2,
-                    icon = { androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = null) },
+                    icon = Icons.Outlined.Settings,
                     onClick = {
                         if (selectedTab != 2) UiSoundEffects.play(context, UiSound.TAP)
                         selectedTab = 2
@@ -348,7 +349,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
 private fun RevSicNavigationItem(
     label: String,
     selected: Boolean,
-    icon: @Composable () -> Unit,
+    icon: ImageVector,
     onClick: () -> Unit,
 ) {
     val itemWidth by animateDpAsState(
@@ -373,19 +374,15 @@ private fun RevSicNavigationItem(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.material3.Icon(
-            imageVector = when (label) {
-                "Analyse" -> Icons.Outlined.GraphicEq
-                "History" -> Icons.Outlined.History
-                else -> Icons.Outlined.Settings
-            },
+            imageVector = icon,
             contentDescription = null,
             tint = iconTint,
             modifier = Modifier.size(22.dp),
         )
         AnimatedVisibility(
             visible = selected,
-            enter = fadeIn(tween(180, delayMillis = 60)) + expandHorizontally(tween(240)),
-            exit = fadeOut(tween(90)) + shrinkHorizontally(tween(180)),
+            enter = fadeIn(tween(180, delayMillis = 60)) + expandHorizontally(animationSpec = tween(240)),
+            exit = fadeOut(tween(90)) + shrinkHorizontally(animationSpec = tween(180)),
         ) {
             Text(
                 text = label,
