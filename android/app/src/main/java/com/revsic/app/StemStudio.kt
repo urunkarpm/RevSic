@@ -163,7 +163,7 @@ internal fun StemStudioSection(
                 }
             }
             Text(
-                "These are AI estimates from a stereo mix, not original studio tracks. Some sounds may remain in more than one stem.",
+                "These are AI estimates from a stereo mix, not original studio tracks. Guitar and piano are experimental separation channels; other instruments stay grouped in Other, and bleed can remain between stems.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
