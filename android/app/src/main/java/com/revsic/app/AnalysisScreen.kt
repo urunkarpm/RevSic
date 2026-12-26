@@ -106,7 +106,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         }
     }
 
-    val playbackUri = state.activeJob?.let { job ->
+    val playbackUri = state.activeJob?.takeIf { it.result != null }?.let { job ->
         job.sourceUri?.let(Uri::parse) ?: selectedUri?.takeIf { selectedName == job.filename }
     }
     val playbackController = remember(playbackUri) { playbackUri?.let { TrackPlaybackController(context, it) } }
