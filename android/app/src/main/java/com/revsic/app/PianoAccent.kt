@@ -145,7 +145,13 @@ internal fun PianoAccent() {
                         .pointerInput(expanded, swipeThreshold) {
                             awaitEachGesture {
                                 val first = awaitPointerEvent().changes.first().position
-                                var previousNote = -1
+                                var previousNote = pianoMidiNote(
+                                    first.x.coerceIn(0f, size.width - 1f),
+                                    size.width.toFloat(),
+                                )
+                                // A simple tap must play too; previously the keyboard
+                                // only emitted notes after a move event.
+                                scope.launch(Dispatchers.IO) { PianoNotePlayer.play(previousNote) }
                                 var verticalTravel = 0f
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -237,7 +243,7 @@ private object PianoNotePlayer {
     fun play(midiNote: Int) {
         val samples = createNote(midiNote)
         val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
             .build()
         val format = AudioFormat.Builder()
@@ -255,7 +261,7 @@ private object PianoNotePlayer {
                 .build()
             if (track.state != AudioTrack.STATE_INITIALIZED) return
             if (track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING) != samples.size) return
-            track.setVolume(0.55f)
+            track.setVolume(0.82f)
             track.play()
             Thread.sleep(420)
         } catch (_: Exception) {
