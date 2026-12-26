@@ -51,6 +51,8 @@ internal class StemPcmMixerEngine(
     @Volatile private var positionFrames = 0L
     @Volatile private var pendingSeek: Long? = null
     @Volatile private var speed = 1f
+    @Volatile var failure: String? = null
+        private set
     private var writer: Thread? = null
 
     val durationMs: Long get() = totalFrames * 1000L / sampleRate
@@ -64,6 +66,7 @@ internal class StemPcmMixerEngine(
             "The separated stems have different durations and cannot be synchronised."
         }
         require(totalFrames > 0L) { "The separated stems contain no audio frames." }
+        require(track.state == AudioTrack.STATE_INITIALIZED) { "The device audio output could not be initialised." }
     }
 
     fun setChannel(name: String, gain: Float, isMuted: Boolean, isSolo: Boolean) {
@@ -151,8 +154,8 @@ internal class StemPcmMixerEngine(
                     sources.mapIndexed { index, source ->
                         source.read(cursor, frames, pcmBuffers[index])
                         val activeSolo = solo.values.any { it }
-                        StemMixSnapshot(
-                            pcm = pcmBuffers[index],
+                        StemPcmMath.Input(
+                            samples = pcmBuffers[index],
                             gain = when {
                                 muted[source.name] == true -> 0f
                                 activeSolo && solo[source.name] != true -> 0f
@@ -178,6 +181,7 @@ internal class StemPcmMixerEngine(
         } catch (error: InterruptedException) {
             Thread.currentThread().interrupt()
         } catch (error: Exception) {
+            failure = error.message ?: "Audio playback failed."
             playing = false
             runCatching { track.pause() }
         }
@@ -193,8 +197,6 @@ internal class StemPcmMixerEngine(
         runCatching { track.release() }
         sources.forEach(PcmStemSource::close)
     }
-
-    private data class StemMixSnapshot(val pcm: ShortArray, val gain: Float)
 
     private class PcmStemSource(val name: String, val file: File) {
         private val input = RandomAccessFile(file, "r")
