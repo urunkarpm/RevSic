@@ -35,7 +35,7 @@ class AnalysisViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AnalysisUiState())
     private val mutableSoundEvents = MutableSharedFlow<UiSound>(extraBufferCapacity = 4)
-    val soundEvents = mutableSoundEvents.asSharedFlow()
+    internal val soundEvents = mutableSoundEvents.asSharedFlow()
     val uiState = mutableState.asStateFlow()
     private var pollingJob: Job? = null
 
