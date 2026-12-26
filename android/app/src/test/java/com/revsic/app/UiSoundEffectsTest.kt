@@ -14,7 +14,7 @@ class UiSoundEffectsTest {
 
     @Test
     fun generatedSamplesStayWithinPcm16RangeAndFadeAtEdges() {
-        UiSound.entries.forEach { sound ->
+        UiSound.values().forEach { sound ->
             val samples = UiSoundEffects.generatePcm(sound)
             assertTrue(samples.any { it != 0.toShort() })
             assertTrue(samples.all { it.toInt() in Short.MIN_VALUE..Short.MAX_VALUE })
