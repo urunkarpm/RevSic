@@ -11,6 +11,6 @@
         <item name="android:windowSplashScreenBackground">@color/revsic_carbon</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_revsic_mark</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/revsic_carbon</item>
-        <item name="android:postSplashScreenTheme">@style/Theme.RevSic</item>
     </style>
 </resources>
+
