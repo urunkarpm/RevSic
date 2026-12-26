@@ -266,7 +266,7 @@ private fun StemChannelRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(9.dp).clip(CircleShape).background(color))
-            Text(name.replaceFirstChar { it.uppercase() }, modifier = Modifier.weight(1f),
+            Text(stemDisplayName(name), modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall)
             TextButton(onClick = onMute) { Text(if (muted) "Unmute" else "Mute") }
             TextButton(onClick = onSolo) { Text(if (solo) "Solo on" else "Solo") }
@@ -529,6 +529,12 @@ private fun readStemManifest(file: File): StemManifest? = runCatching {
     require(stems.map { it.name }.toSet().containsAll(setOf("vocals", "drums", "bass", "other")))
     StemManifest(json.getString("id"), json.getDouble("duration_seconds"), stems)
 }.getOrNull()
+
+private fun stemDisplayName(name: String): String = when (name) {
+    "guitar" -> "Guitar · experimental"
+    "piano" -> "Piano · experimental"
+    else -> name.replaceFirstChar { it.uppercase() }
+}
 
 private fun stemColor(name: String): Color = when (name) {
     "vocals" -> RevSicColors.cyan
