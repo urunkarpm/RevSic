@@ -368,7 +368,9 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
             else if (!reverseEnabled && durationMs > 0L && positionMs >= durationMs) seekTo(0L)
             val target = players[masterName]?.currentPosition ?: 0L
             players.values.forEach { player ->
-                if (kotlin.math.abs(player.currentPosition - target) > 80L) player.seekTo(target)
+                // Align every decoder to the same master-clock position immediately
+                // before starting; independent ExoPlayers cannot guarantee sample-accurate starts.
+                player.seekTo(target)
                 player.play()
             }
             isPlaying = true
@@ -490,7 +492,7 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
         positionMs = if (reverseEnabled) (durationMs - rawPosition).coerceAtLeast(0L) else rawPosition
         if (master.isPlaying) {
             players.filterKeys { it != masterName }.values.forEach { player ->
-                if (kotlin.math.abs(player.currentPosition - rawPosition) > 120L) player.seekTo(rawPosition)
+                if (kotlin.math.abs(player.currentPosition - rawPosition) > 25L) player.seekTo(rawPosition)
             }
         }
     }
