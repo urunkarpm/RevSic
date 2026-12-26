@@ -58,7 +58,8 @@ internal class AnalysisJobHistoryStore(
                 .put("status", job.status.name.lowercase()).put("stage", job.stage)
                 .put("result", if (result.length() > 0) result else JSONObject.NULL)
                 .put("error", job.error ?: JSONObject.NULL)
-                .put("created_at", job.createdAt).put("updated_at", job.updatedAt))
+                .put("created_at", job.createdAt).put("updated_at", job.updatedAt)
+                .put("source_uri", job.sourceUri ?: JSONObject.NULL))
         }
         file.parentFile?.mkdirs()
         val temporary = File(file.parentFile, "${file.name}.tmp")
