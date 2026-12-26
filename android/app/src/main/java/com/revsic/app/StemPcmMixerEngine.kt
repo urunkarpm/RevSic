@@ -248,7 +248,7 @@ internal class StemPcmMixerEngine(
             while (cursor + 8L <= input.length()) {
                 input.seek(cursor)
                 val chunk = ByteArray(4).also(input::readFully).toString(Charsets.US_ASCII)
-                val size = readU32()
+                val size = readU32(cursor + 4L)
                 val start = cursor + 8L
                 require(start + size <= input.length()) { "$name contains a truncated WAV chunk." }
                 when (chunk) {
