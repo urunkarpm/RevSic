@@ -110,7 +110,10 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     // A display-name match is not proof of source identity: unrelated files can
     // share a filename. Legacy history entries without a persisted URI require
     // an explicit relink action instead of silently attaching the current picker.
-    val playbackUri = state.activeJob?.takeIf { it.result != null }?.sourceUri?.let(Uri::parse)
+    var explicitRelinkUri by remember(activeAnalysisId) { mutableStateOf<Uri?>(null) }
+    val playbackUri = state.activeJob?.takeIf { it.result != null }?.let { job ->
+        job.sourceUri?.let(Uri::parse) ?: explicitRelinkUri
+    }
     // A player belongs to one analysis selection, not merely to a URI. Keying by both
     // prevents a previous analysis' ExoPlayer instance surviving a library switch,
     // including relinked/reused content URIs.
@@ -238,7 +241,12 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             exportError?.let { InlineNotice("Export failed: $it", isError = true) }
             state.activeJob?.let { job ->
                 AnalysisProgressCard(job = job, onCancel = viewModel::cancelAnalysis) {
-                    if (job.result != null) AnalysisResults(job.result, playbackController, job.id, job.filename, playbackUri, onExport = exportAnalysis)
+                    if (job.result != null) AnalysisResults(
+                        job.result, playbackController, job.id, job.filename, playbackUri,
+                        canRelink = job.sourceUri == null && selectedUri != null,
+                        onRelink = { explicitRelinkUri = selectedUri },
+                        onExport = exportAnalysis,
+                    )
                     else InlineNotice("The local analysis completed without a readable result.", isError = true)
                 }
             }
@@ -375,11 +383,23 @@ private fun AnalysisResults(
     analysisId: String,
     filename: String,
     sourceUri: Uri?,
+    canRelink: Boolean,
+    onRelink: () -> Unit,
     onExport: (AnalysisResult) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
-        if (playbackController == null) InlineNotice("The original audio file is no longer linked. Choose that same file again to restore playback.", isError = false)
+        if (playbackController == null) {
+            InlineNotice(
+                "The original audio file is not linked. Select the exact source file, then explicitly confirm it below.",
+                isError = false,
+            )
+            if (canRelink) {
+                OutlinedButton(onClick = onRelink, modifier = Modifier.fillMaxWidth()) {
+                    Text("Use selected file for this analysis")
+                }
+            }
+        }
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
