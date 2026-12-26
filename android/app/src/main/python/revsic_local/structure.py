@@ -99,8 +99,15 @@ def detect_novelty_boundaries(
                 / context_radius for index in range(len(vectors[0]))]
         right = [sum(frame[index] for frame in vectors[boundary:boundary+context_radius])
                  / context_radius for index in range(len(vectors[0]))]
+        # Silence / empty feature energy is missing evidence, not a
+        # maximally novel transition.
+        left_energy = sum(value * value for value in left)
+        right_energy = sum(value * value for value in right)
         similarity = cosine_similarity(left, right)
-        scores.append((boundary, max(0.0, 1.0 - similarity)))
+        novelty = max(0.0, 1.0 - similarity) if (
+            left_energy > 1e-12 and right_energy > 1e-12
+        ) else 0.0
+        scores.append((boundary, novelty))
 
     values = [score for _, score in scores]
     center = median(values)
