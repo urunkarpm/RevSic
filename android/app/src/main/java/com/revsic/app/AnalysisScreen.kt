@@ -217,7 +217,7 @@ fun AnalysisScreen(
                             Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
                         }
                     }
-                    WaveformAccent()
+                    PianoAccent()
                     if (selectedName != null) {
                         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface) {
