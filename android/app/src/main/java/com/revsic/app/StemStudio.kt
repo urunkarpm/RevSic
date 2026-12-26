@@ -114,12 +114,12 @@ internal fun StemStudioSection(
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("Stem Studio", style = MaterialTheme.typography.titleLarge)
-                    Text("Hear the parts of this mix independently", style = MaterialTheme.typography.bodySmall,
+                    Text("Shape the balance of each separated part", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             Text(
-                "Create local AI-separated stems, then mute, solo or rebalance vocals, drums, bass, guitar, piano and the remaining instruments. First use downloads a verified model; it stays on this device.",
+                "Separate this mix on your device, then balance each available part. The first run downloads a verified model; later runs can use the saved model offline.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             when {
@@ -163,7 +163,7 @@ internal fun StemStudioSection(
                 }
             }
             Text(
-                "These are AI estimates from a stereo mix, not original studio tracks. Guitar and piano are experimental separation channels; other instruments stay grouped in Other, and bleed can remain between stems.",
+                "These are estimates separated from the stereo mix, not original studio recordings. Guitar and piano are experimental channels; other instruments remain in Other, and some sound may bleed between parts.",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -272,7 +272,7 @@ private fun StemChannelRow(
             TextButton(onClick = onSolo) { Text(if (solo) "Solo on" else "Solo") }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("VOL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Level", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(value = gain, onValueChange = onGain, modifier = Modifier.weight(1f))
             Text("${(gain * 100).toInt()}%", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
