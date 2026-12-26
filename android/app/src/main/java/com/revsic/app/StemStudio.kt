@@ -67,6 +67,8 @@ internal fun StemStudioSection(
     analysisId: String,
     filename: String,
     sourceUri: Uri?,
+    originalIsPlaying: Boolean,
+    onStemPlaybackStarted: () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val uniqueName = "revsic-stem-separation-$analysisId"
@@ -97,6 +99,9 @@ internal fun StemStudioSection(
         manifest?.let { StemMixerController(context, it.stems) }
     }
     DisposableEffect(mixer) { onDispose { mixer?.release() } }
+    LaunchedEffect(originalIsPlaying) {
+        if (originalIsPlaying) mixer?.pause()
+    }
 
     StemStudioCard {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -117,7 +122,7 @@ internal fun StemStudioSection(
                 style = MaterialTheme.typography.bodyMedium,
             )
             when {
-                mixer != null -> StemMixerPanel(mixer)
+                mixer != null -> StemMixerPanel(mixer, onStemPlaybackStarted)
                 work?.state == WorkInfo.State.RUNNING || work?.state == WorkInfo.State.ENQUEUED || work?.state == WorkInfo.State.BLOCKED -> {
                     val progress = work.progress.getFloat(StemSeparationWorker.KEY_PROGRESS, 0f)
                     val stage = work.progress.getString(StemSeparationWorker.KEY_STAGE) ?: "Preparing separation"
@@ -165,7 +170,7 @@ internal fun StemStudioSection(
 }
 
 @Composable
-private fun StemMixerPanel(controller: StemMixerController) {
+private fun StemMixerPanel(controller: StemMixerController, onPlaybackStarted: () -> Unit) {
     LaunchedEffect(controller) {
         while (true) {
             controller.refreshPosition()
@@ -174,7 +179,10 @@ private fun StemMixerPanel(controller: StemMixerController) {
     }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            IconButton(onClick = controller::togglePlayback) {
+            IconButton(onClick = {
+                if (!controller.isPlaying) onPlaybackStarted()
+                controller.togglePlayback()
+            }) {
                 Icon(if (controller.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = if (controller.isPlaying) "Pause stems" else "Play stems",
                     tint = MaterialTheme.colorScheme.primary)
