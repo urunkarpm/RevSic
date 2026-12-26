@@ -83,6 +83,10 @@ internal class TrackPlaybackController(context: Context, uri: Uri) {
     fun release() = player.release()
 
     fun refreshPosition() {
+        if (rangeEndMs != C.TIME_UNSET && player.currentPosition >= rangeEndMs) {
+            rangeEndMs = C.TIME_UNSET
+            player.pause()
+        }
         positionMs = player.currentPosition.coerceAtLeast(0L)
         if (player.duration != C.TIME_UNSET) durationMs = player.duration.coerceAtLeast(0L)
     }
