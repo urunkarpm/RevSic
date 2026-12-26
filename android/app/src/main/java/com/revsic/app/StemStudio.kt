@@ -172,6 +172,7 @@ internal fun StemStudioSection(
                         ?: "Stem separation could not be completed.", color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
                     Button(onClick = {
+                        UiSoundEffects.play(context, UiSound.TAP)
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
                     }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Try separation again") }
                 }
@@ -179,6 +180,7 @@ internal fun StemStudioSection(
                     Text("Separation was cancelled. Your original analysis is unchanged.",
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Button(onClick = {
+                        UiSoundEffects.play(context, UiSound.TAP)
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
                     }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Create stems") }
                 }
