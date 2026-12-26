@@ -218,11 +218,18 @@ private fun pianoMidiNote(x: Float, width: Float): Int {
     val safeX = x.coerceIn(0f, width - 0.01f)
     val whiteIndex = (safeX / keyWidth).toInt().coerceIn(0, 13)
     val localX = safeX - whiteIndex * keyWidth
-    val blackKeyAfterWhite = whiteIndex % 7 in setOf(0, 1, 3, 4, 5)
-    val isBlackKey = blackKeyAfterWhite && localX >= keyWidth * 0.70f
+    val blackAfter = setOf(0, 1, 3, 4, 5)
     val whiteSemitones = intArrayOf(0, 2, 4, 5, 7, 9, 11)
+    val previousWhite = whiteIndex - 1
+    val isBlackFromPrevious = previousWhite >= 0 &&
+        previousWhite % 7 in blackAfter && localX <= keyWidth * 0.30f
+    val isBlackAfterCurrent = whiteIndex % 7 in blackAfter && localX >= keyWidth * 0.70f
+    if (isBlackFromPrevious) {
+        val octave = previousWhite / 7
+        return FIRST_MIDI_NOTE + octave * 12 + whiteSemitones[previousWhite % 7] + 1
+    }
     val octave = whiteIndex / 7
-    val semitone = whiteSemitones[whiteIndex % 7] + if (isBlackKey) 1 else 0
+    val semitone = whiteSemitones[whiteIndex % 7] + if (isBlackAfterCurrent) 1 else 0
     return FIRST_MIDI_NOTE + octave * 12 + semitone
 }
 
