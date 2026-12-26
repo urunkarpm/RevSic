@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
@@ -259,13 +260,15 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             }
 
             Spacer(modifier = Modifier.height(8.dp))
-            } else {
+            } else if (selectedTab == 1) {
                 HistoryScreen(
                     history = state.history,
                     historyError = state.historyError,
                     onOpen = { job -> viewModel.openAnalysis(job); selectedTab = 0 },
                     onDelete = viewModel::deleteAnalysis,
                 )
+            } else {
+                SettingsScreen()
             }
         }
         if (playbackController != null && state.activeJob?.result != null) {
@@ -294,8 +297,29 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 icon = { androidx.compose.material3.Icon(Icons.Outlined.History, contentDescription = null) },
                 label = { Text("History") },
             )
+            NavigationBarItem(
+                selected = selectedTab == 2,
+                onClick = { selectedTab = 2 },
+                icon = { androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = null) },
+                label = { Text("Settings") },
+            )
         }
         }
+    }
+}
+
+@Composable
+private fun SettingsScreen() {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Text(
+            "Settings will be available here. We’ll shape this section together.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
