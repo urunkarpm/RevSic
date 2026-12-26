@@ -120,12 +120,13 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val canStartAnalysis = selectedUri != null && !state.isUploading && !activeJobRunning
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = if (playbackController != null) 112.dp else 16.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -269,6 +270,16 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             }
             Spacer(modifier = Modifier.height(8.dp))
         }
+        if (playbackController != null && state.activeJob?.result != null) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+            ) {
+                TrackPlaybackPanel(playbackController)
+            }
+        }
+        }
     }
 }
 
@@ -358,8 +369,7 @@ private fun AnalysisResults(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
-        if (playbackController != null) TrackPlaybackPanel(playbackController)
-        else InlineNotice("The original audio file is no longer linked. Choose that same file again to restore playback.", isError = false)
+        if (playbackController == null) InlineNotice("The original audio file is no longer linked. Choose that same file again to restore playback.", isError = false)
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
