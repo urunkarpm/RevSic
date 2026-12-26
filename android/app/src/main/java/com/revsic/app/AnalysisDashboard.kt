@@ -650,3 +650,5 @@ private fun DashboardCard(
 
 private fun formatDashboardTime(seconds: Double): String {
     val total = seconds.toInt().coerceAtLeast(0)
+    return "${'${total / 60}'}:${'${(total % 60).toString().padStart(2, \'0\')}'}"
+}
