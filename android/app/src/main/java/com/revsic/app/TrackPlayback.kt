@@ -144,17 +144,17 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
         // width, so the two layout animations fought and made the card bulge mid-open.
         val progress by animateFloatAsState(
             targetValue = if (expanded) 1f else 0f,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
             label = "original-player-progress",
         )
         val panelWidth by animateDpAsState(
             targetValue = 56.dp + (maxWidth - 56.dp) * progress,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
             label = "original-player-width",
         )
         val panelHeight by animateDpAsState(
-            targetValue = 56.dp + 54.dp * progress,
-            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+            targetValue = 56.dp + 66.dp * progress,
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
             label = "original-player-height",
         )
         Surface(
