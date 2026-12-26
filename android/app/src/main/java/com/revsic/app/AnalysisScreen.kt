@@ -60,7 +60,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -76,6 +75,16 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.revsic.app.data.StemModelDownloadWorker
+import com.revsic.app.data.StemModelStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
@@ -190,18 +199,7 @@ fun AnalysisScreen(
                         Text("RevSic", style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                     }
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(modifier = Modifier.size(7.dp)) {
-                                Canvas(Modifier.fillMaxSize()) { drawCircle(RevSicColors.chartreuse) }
-                            }
-                            Text("On-device", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+
                 }
             }
 
@@ -318,8 +316,7 @@ fun AnalysisScreen(
         Surface(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 10.dp)
-                .shadow(18.dp, CircleShape),
+                .padding(bottom = 10.dp),
             shape = CircleShape,
             color = RevSicColors.ivory,
             contentColor = RevSicColors.carbon,
@@ -425,6 +422,18 @@ private fun SettingsScreen(
     onThemeModeChange: (AppThemeMode) -> Unit,
     onSoundEffectsChange: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    val modelWorkInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkFlow("revsic-stem-model-download")
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val modelWork = modelWorkInfos.firstOrNull()
+    var modelReady by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        modelReady = withContext(Dispatchers.IO) { StemModelStore(context).isModelReady() }
+    }
+    LaunchedEffect(modelWork?.state) {
+        if (modelWork?.state == WorkInfo.State.SUCCEEDED) modelReady = true
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -485,6 +494,63 @@ private fun SettingsScreen(
                     checked = soundEffectsEnabled,
                     onCheckedChange = onSoundEffectsChange,
                 )
+            }
+        }
+
+        SettingsGroup(title = "STEM SEPARATION MODEL", subtitle = "Download once, use offline") {
+            Text("HTDemucs 6-stem model", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "This verified model is used to estimate vocals, drums, bass, guitar, piano and other parts from your selected mix. The download stays in RevSic's private app storage; your music is not uploaded.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                modelReady -> {
+                    SettingsInfoRow("Model", StemModelStore.MODEL_VERSION)
+                    Text("Ready for offline separation.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                modelWork?.state == WorkInfo.State.RUNNING ||
+                    modelWork?.state == WorkInfo.State.ENQUEUED ||
+                    modelWork?.state == WorkInfo.State.BLOCKED -> {
+                    val progress = modelWork.progress.getInt(StemModelDownloadWorker.KEY_PROGRESS, 0)
+                    Text("Downloading model · $progress%", style = MaterialTheme.typography.labelMedium)
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress.coerceIn(0, 100) / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { WorkManager.getInstance(context).cancelUniqueWork("revsic-stem-model-download") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Cancel download") }
+                }
+                else -> {
+                    if (modelWork?.state == WorkInfo.State.FAILED) {
+                        Text(
+                            modelWork.outputData.getString(StemModelDownloadWorker.KEY_ERROR)
+                                ?: "The model download failed. Check your connection and try again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val request = OneTimeWorkRequestBuilder<StemModelDownloadWorker>()
+                                .setConstraints(
+                                    Constraints.Builder()
+                                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                                        .build(),
+                                )
+                                .build()
+                            WorkManager.getInstance(context).enqueueUniqueWork(
+                                "revsic-stem-model-download",
+                                ExistingWorkPolicy.KEEP,
+                                request,
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (modelWork?.state == WorkInfo.State.FAILED) "Retry model download" else "Download model") }
+                }
             }
         }
 
