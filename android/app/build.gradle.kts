@@ -9,6 +9,7 @@ val debugApiBaseUrl = providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL").orEl
 android {
     namespace = "com.revsic.app"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.revsic.app"
         minSdk = 26
@@ -17,11 +18,26 @@ android {
         versionName = "0.4.0"
         buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DSDENGINE_JNI=ON",
+                    "-DSDENGINE_JNI_CLASS=com/revsic/app/NativeEngine",
+                    "-DSDENGINE_TOOLS=OFF",
+                )
+            }
+        }
     }
     buildTypes {
         getByName("debug") { buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"") }
     }
     buildFeatures { compose = true; buildConfig = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
