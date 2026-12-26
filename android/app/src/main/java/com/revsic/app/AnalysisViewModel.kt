@@ -169,7 +169,9 @@ class AnalysisViewModel(
         pollingJob = viewModelScope.launch {
             var hasObservedActiveWork = mutableState.value.activeJob
                 ?.takeIf { it.id == jobId }
-                ?.status in setOf(AnalysisJobStatus.QUEUED, AnalysisJobStatus.RUNNING)
+                ?.status
+                ?.let { it == AnalysisJobStatus.QUEUED || it == AnalysisJobStatus.RUNNING }
+                ?: false
             var retryDelayMs = POLL_INTERVAL_MS
             while (isActive) {
                 try {
