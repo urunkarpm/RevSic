@@ -89,11 +89,11 @@ class StemSeparationWorker(
             val estimatedDiskBytes = (
                 decoded.durationSeconds * (
                     44_100.0 * 2 * 4 +
-                    44_100.0 * 2 * 2 * 4
+                    44_100.0 * 2 * 2 * 6
                 ) * DISK_HEADROOM_FACTOR
             ).toLong() + DISK_FIXED_HEADROOM_BYTES
             check(StatFs(applicationContext.filesDir.absolutePath).availableBytes >= estimatedDiskBytes) {
-                "There is not enough free storage for four separated audio files. Free up space and try again."
+                "There is not enough free storage for six separated audio files. Free up space and try again."
             }
 
             setStage("Preparing audio for separation", 0.18f)
@@ -112,8 +112,8 @@ class StemSeparationWorker(
             outputDir.deleteRecursively()
             check(outputDir.mkdirs() || outputDir.isDirectory) { "RevSic could not create the stem output folder." }
 
-            setStage("Separating vocals and instruments", 0.32f)
-            val selected = setOf("vocals", "drums", "bass", "other")
+            setStage("Separating vocals, rhythm and instrument layers", 0.32f)
+            val selected = setOf("vocals", "drums", "bass", "guitar", "piano", "other")
             NativeEngine.separate(
                 prepared = prepared.absolutePath,
                 outputDirectory = outputDir.absolutePath,
