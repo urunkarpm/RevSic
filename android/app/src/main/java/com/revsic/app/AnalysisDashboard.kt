@@ -163,7 +163,7 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
     val visibleInsights = if (showAllInsights) orderedInsights else orderedInsights.take(2)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
+            Text("What to check by ear", style = MaterialTheme.typography.titleMedium)
             if (orderedInsights.isNotEmpty()) {
                 Text(
                     "${orderedInsights.size} listening clues · strongest first",
@@ -175,7 +175,7 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
         if (insights.isEmpty()) {
             DashboardCard {
                 Text(
-                    "There isn't enough clear signal evidence to make additional listening observations for this track.",
+                    "No standout clue was strong enough to call out. Start with the energy curve, then compare the quietest and busiest passages by ear.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -210,6 +210,20 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                                 else MaterialTheme.typography.titleSmall,
                         )
                         Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
+                        val nextStep = when (insight.category) {
+                            "Dynamics" -> "Try this: replay the marked passage and compare its level with the section before it. If you are mixing, check whether automation or a transition is creating the change before reaching for compression."
+                            "Tonal balance" -> "Try this: compare the low end against a level-matched reference. Check the kick and bass together, then listen quietly and in mono before making an EQ move."
+                            "Tonal movement" -> "Try this: A/B the opening and closing passages at matched playback level. Listen for a change in low-end weight, then check whether the bass still translates on small speakers."
+                            "Transient activity" -> "Try this: listen for the moments that create the sharper level changes. If the groove feels uneven, inspect attack and timing before changing overall loudness."
+                            "Spectral balance" -> "Try this: compare the same passage on headphones and speakers at a comfortable level. If it feels too bright or dull on both, inspect the relevant frequency range rather than boosting broadly."
+                            "Pulse" -> "Try this: tap along at the estimated tempo, then try half-time and double-time. Choose the grid that follows the main accents, not just every kick or snare."
+                            else -> "Try this: replay the marked passage and write down one audible change you can verify before adjusting the mix."
+                        }
+                        Text(
+                            nextStep,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
                             "Evidence strength · " + when {
                                 insight.confidence >= 0.78 -> "strong"
