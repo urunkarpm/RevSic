@@ -162,7 +162,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                             Box(modifier = Modifier.size(7.dp)) {
                                 Canvas(Modifier.fillMaxSize()) { drawCircle(RevSicColors.chartreuse) }
                             }
-                            Text("ON-DEVICE", style = MaterialTheme.typography.labelSmall,
+                            Text("On-device", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.SemiBold)
                         }
@@ -177,7 +177,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("START WITH A TRACK", style = MaterialTheme.typography.labelMedium,
+                            Text("Start with a track", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
                         }
@@ -193,7 +193,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                                     style = MaterialTheme.typography.titleLarge)
                                 Text(selectedName.orEmpty(), modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                Text("READY", style = MaterialTheme.typography.labelSmall,
+                                Text("Ready", style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
@@ -215,7 +215,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                         shape = RoundedCornerShape(16.dp)) {
                         Text(if (state.isUploading) "Preparing analysis…" else "Analyse track")
                     }
-                    Text("Private by design · Audio is analysed locally on this device.",
+                    Text("Your audio stays on this device during analysis.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
