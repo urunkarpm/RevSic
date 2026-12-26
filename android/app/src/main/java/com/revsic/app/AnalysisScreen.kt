@@ -377,7 +377,15 @@ private fun AnalysisResults(
             Text("Export analysis JSON")
         }
         IncrementalAnalysisDashboard(result, onPlayRange = { start, end -> playbackController?.playAt(start, end) })
-        StemStudioSection(analysisId = analysisId, filename = filename, sourceUri = sourceUri)
+        StemStudioSection(
+            analysisId = analysisId,
+            filename = filename,
+            sourceUri = sourceUri,
+            originalIsPlaying = playbackController?.isPlaying == true,
+            onStemPlaybackStarted = {
+                if (playbackController?.isPlaying == true) playbackController.togglePlayback()
+            },
+        )
         Text(
             "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,
