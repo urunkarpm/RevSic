@@ -127,6 +127,7 @@ internal class StemPcmMixerEngine(
 
     private fun writeLoop() {
         val pcmBuffers = Array(sources.size) { ShortArray(BLOCK_FRAMES * CHANNELS) }
+        val gainBuffers = FloatArray(sources.size)
         val mixed = ShortArray(BLOCK_FRAMES * CHANNELS)
         var cursor = positionFrames
         try {
@@ -149,22 +150,19 @@ internal class StemPcmMixerEngine(
                     continue
                 }
                 val frames = minOf(BLOCK_FRAMES.toLong(), totalFrames - cursor).toInt()
-                val snapshot = synchronized(lock) {
-                    sources.mapIndexed { index, source ->
+                synchronized(lock) {
+                    val activeSolo = solo.values.any { it }
+                    sources.forEachIndexed { index, source ->
                         source.read(cursor, frames, pcmBuffers[index])
-                        val activeSolo = solo.values.any { it }
-                        StemPcmMath.Input(
-                            samples = pcmBuffers[index],
-                            gain = StemMixLogic.effectiveGain(
-                                gain = gains[source.name] ?: 1f,
-                                muted = muted[source.name] == true,
-                                solo = solo[source.name] == true,
-                                anySolo = activeSolo,
-                            ),
+                        gainBuffers[index] = StemMixLogic.effectiveGain(
+                            gain = gains[source.name] ?: 1f,
+                            muted = muted[source.name] == true,
+                            solo = solo[source.name] == true,
+                            anySolo = activeSolo,
                         )
                     }
                 }
-                StemPcmMath.mix(snapshot, mixed, frames)
+                StemPcmMath.mix(pcmBuffers, gainBuffers, mixed, frames)
                 var offset = 0
                 val sampleCount = frames * CHANNELS
                 while (offset < sampleCount && playing && !released) {
@@ -201,6 +199,7 @@ internal class StemPcmMixerEngine(
 
     private class PcmStemSource(val name: String, val file: File) {
         private val input = RandomAccessFile(file, "r")
+        private val readBuffer = ByteArray(BLOCK_FRAMES * CHANNELS * 2)
         private val dataOffset: Long
         private val dataBytes: Long
         val frameCount: Long
@@ -257,11 +256,14 @@ internal class StemPcmMixerEngine(
 
         fun read(startFrame: Long, frames: Int, destination: ShortArray) {
             val byteCount = frames * CHANNELS * 2
-            val bytes = ByteArray(byteCount)
             input.seek(dataOffset + startFrame * CHANNELS * 2L)
-            input.readFully(bytes)
-            val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-            for (index in 0 until frames * CHANNELS) destination[index] = buffer.short
+            input.readFully(readBuffer, 0, byteCount)
+            for (index in 0 until frames * CHANNELS) {
+                val offset = index * 2
+                val low = readBuffer[offset].toInt() and 0xff
+                val high = readBuffer[offset + 1].toInt()
+                destination[index] = (low or (high shl 8)).toShort()
+            }
         }
 
         private fun readU16(offset: Long): Int {
@@ -296,6 +298,17 @@ internal object StemPcmMath {
         for (index in 0 until sampleCount) {
             var sum = 0f
             inputs.forEach { sum += it.samples[index] * it.gain.coerceIn(0f, 1f) }
+            output[index] = sum.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
+        }
+    }
+
+    fun mix(stems: Array<ShortArray>, gains: FloatArray, output: ShortArray, frames: Int) {
+        val sampleCount = frames * 2
+        require(stems.size == gains.size && stems.all { it.size >= sampleCount })
+        require(output.size >= sampleCount)
+        for (index in 0 until sampleCount) {
+            var sum = 0f
+            for (stem in stems.indices) sum += stems[stem][index] * gains[stem].coerceIn(0f, 1f)
             output[index] = sum.coerceIn(Short.MIN_VALUE.toFloat(), Short.MAX_VALUE.toFloat()).toInt().toShort()
         }
     }
