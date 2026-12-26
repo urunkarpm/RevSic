@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="revsic_carbon">#20251A</color>
+    <color name="revsic_deep_carbon">#171B13</color>
+    <color name="revsic_chartreuse">#B6D957</color>
+    <color name="revsic_coral">#F08A55</color>
+    <color name="revsic_cyan">#55CFC5</color>
+    <color name="revsic_sonic_blue">#72A7E8</color>
+    <color name="revsic_ivory">#F4F0E8</color>
+</resources>
