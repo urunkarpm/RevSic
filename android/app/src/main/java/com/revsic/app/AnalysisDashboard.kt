@@ -187,56 +187,59 @@ private fun ListeningInsightsCard(
                 )
             }
         } else {
-            visibleInsights.forEachIndexed { index, insight ->
-                DashboardCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+            DashboardCard {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    visibleInsights.forEachIndexed { index, insight ->
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    insight.category.replaceFirstChar { it.uppercase() },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                val time = if (insight.startSeconds != null && insight.endSeconds != null) {
+                                    "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}"
+                                } else null
+                                if (time != null) {
+                                    Text(
+                                        time,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                    )
+                                }
+                            }
+                            Text(insight.title, style = MaterialTheme.typography.titleMedium)
+                            Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
+                            if (insight.startSeconds != null && insight.endSeconds != null) {
+                                TextButton(onClick = { onPlayRange(insight.startSeconds, insight.endSeconds) }) {
+                                    Text("Play this moment")
+                                }
+                            }
                             Text(
-                                insight.category.replaceFirstChar { it.uppercase() },
+                                listeningActionFor(insight.category),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                "Evidence strength · " + when {
+                                    insight.confidence >= 0.78 -> "strong"
+                                    insight.confidence >= 0.62 -> "moderate"
+                                    else -> "tentative"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            val time = if (insight.startSeconds != null && insight.endSeconds != null) {
-                                "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}"
-                            } else null
-                            if (time != null) {
-                                Text(
-                                    time,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary,
-                                )
-                            }
                         }
-                        Text(
-                            insight.title,
-                            style = if (index == 0) MaterialTheme.typography.titleMedium
-                                else MaterialTheme.typography.titleSmall,
-                        )
-                        Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
-                        if (insight.startSeconds != null && insight.endSeconds != null) {
-                            TextButton(onClick = { onPlayRange(insight.startSeconds, insight.endSeconds) }) {
-                                Text("Play this moment")
-                            }
+                        if (index < visibleInsights.lastIndex) {
+                            Box(
+                                Modifier.fillMaxWidth().height(1.dp)
+                                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            )
                         }
-                        val nextStep = listeningActionFor(insight.category)
-                        Text(
-                            nextStep,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            "Evidence strength · " + when {
-                                insight.confidence >= 0.78 -> "strong"
-                                insight.confidence >= 0.62 -> "moderate"
-                                else -> "tentative"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
             }
