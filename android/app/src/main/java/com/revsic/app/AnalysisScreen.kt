@@ -122,7 +122,7 @@ fun AnalysisScreen(
     }
 
     LaunchedEffect(Unit) { viewModel.refreshHistory() }
-    LaunchedEffect(viewModel) {
+    LaunchedEffect(viewModel, soundEffectsEnabled) {
         viewModel.soundEvents.collect { sound -> if (soundEffectsEnabled) UiSoundEffects.play(context, sound) }
     }
 
