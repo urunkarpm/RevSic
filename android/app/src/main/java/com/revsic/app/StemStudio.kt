@@ -307,6 +307,12 @@ private fun StemChannelRow(
             Box(Modifier.size(9.dp).clip(CircleShape).background(color))
             Text(stemDisplayName(name), modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall)
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             FilterChip(
                 selected = muted,
                 onClick = onMute,
@@ -316,12 +322,12 @@ private fun StemChannelRow(
             FilterChip(
                 selected = solo,
                 onClick = onSolo,
-                modifier = Modifier.heightIn(min = 44.dp),
+                modifier = Modifier.padding(start = 8.dp).heightIn(min = 44.dp),
                 label = { Text(if (solo) "Soloing" else "Solo") },
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("Level", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Level", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Slider(value = gain, onValueChange = onGain, modifier = Modifier.weight(1f).heightIn(min = 44.dp))
             Text("${(gain * 100).toInt()}%", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
