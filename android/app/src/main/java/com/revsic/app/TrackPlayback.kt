@@ -129,10 +129,13 @@ private object C {
 @Composable
 internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
     var expanded by rememberSaveable(controller) { mutableStateOf(false) }
-    LaunchedEffect(controller) {
-        while (true) {
+    // Keep the scrubber responsive while playing, but do no periodic work while paused.
+    // Compose animations themselves remain frame-synchronised to the display refresh rate.
+    LaunchedEffect(controller, controller.isPlaying) {
+        controller.refreshPosition()
+        while (controller.isPlaying) {
+            delay(33L)
             controller.refreshPosition()
-            delay(250)
         }
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
