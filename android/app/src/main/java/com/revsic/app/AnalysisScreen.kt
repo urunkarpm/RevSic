@@ -306,8 +306,8 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 .padding(bottom = 10.dp)
                 .shadow(18.dp, CircleShape),
             shape = CircleShape,
-            color = RevSicColors.deepCarbon,
-            contentColor = RevSicColors.ivory,
+            color = RevSicColors.ivory,
+            contentColor = RevSicColors.carbon,
         ) {
             Row(
                 modifier = Modifier.padding(6.dp),
@@ -363,7 +363,7 @@ private fun RevSicNavigationItem(
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "navigation-item-width",
     )
-    val iconTint = if (selected) RevSicColors.carbon else RevSicColors.mutedSage
+    val iconTint = if (selected) RevSicColors.carbon else RevSicColors.subtleSage
     Row(
         modifier = Modifier
             .width(itemWidth)
