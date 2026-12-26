@@ -166,6 +166,40 @@ class AnalysisModelsTest {
     }
 
     @Test
+    fun parsesAndExportsArrangementCandidatesWithValidatedRanges() {
+        val result = AnalysisResult.fromJson(
+            JSONObject(
+                """
+                {
+                  "filename": "sections.wav",
+                  "audio": {"duration_seconds": 60.0, "sample_rate_hz": 48000, "channels": 2},
+                  "structure_boundaries": [
+                    {"time_seconds": 20.0, "novelty": 0.8},
+                    {"time_seconds": 80.0, "novelty": 0.9},
+                    {"time_seconds": 30.0, "novelty": 2.0}
+                  ],
+                  "repeated_passages": [
+                    {"first_start_seconds": 5.0, "first_end_seconds": 15.0,
+                     "second_start_seconds": 35.0, "second_end_seconds": 45.0, "similarity": 0.96},
+                    {"first_start_seconds": 50.0, "first_end_seconds": 70.0,
+                     "second_start_seconds": 10.0, "second_end_seconds": 20.0, "similarity": 0.99}
+                  ]
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        assertEquals(1, result.structureBoundaries.size)
+        assertEquals(20.0, result.structureBoundaries.single().timeSeconds, 0.0001)
+        assertEquals(1, result.repeatedPassages.size)
+        assertEquals(0.96, result.repeatedPassages.single().similarity, 0.0001)
+
+        val exported = result.toEvaluationJson()
+        assertEquals(1, exported.getJSONArray("structure_boundaries").length())
+        assertEquals(1, exported.getJSONArray("repeated_passages").length())
+    }
+
+    @Test
     fun rejectsMissingRequiredAudioMetadata() {
         assertThrows(IllegalArgumentException::class.java) {
             AnalysisResult.fromJson(JSONObject("""{"filename":"broken.wav"}"""))

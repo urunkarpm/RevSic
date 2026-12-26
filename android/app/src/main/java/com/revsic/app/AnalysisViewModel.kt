@@ -14,7 +14,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.io.IOException
@@ -32,6 +34,8 @@ class AnalysisViewModel(
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(AnalysisUiState())
+    private val mutableSoundEvents = MutableSharedFlow<UiSound>(extraBufferCapacity = 4)
+    internal val soundEvents = mutableSoundEvents.asSharedFlow()
     val uiState = mutableState.asStateFlow()
     private var pollingJob: Job? = null
 
@@ -56,6 +60,7 @@ class AnalysisViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                mutableSoundEvents.tryEmit(UiSound.FAILURE)
                 mutableState.update {
                     it.copy(
                         isUploading = false,
@@ -163,10 +168,25 @@ class AnalysisViewModel(
     private fun watch(jobId: String) {
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
+            var hasObservedActiveWork = mutableState.value.activeJob
+                ?.takeIf { it.id == jobId }
+                ?.status
+                ?.let { it == AnalysisJobStatus.QUEUED || it == AnalysisJobStatus.RUNNING }
+                ?: false
             var retryDelayMs = POLL_INTERVAL_MS
             while (isActive) {
                 try {
                     val job = repository.get(jobId)
+                    // A repository response can race with a library selection change.
+                    // Never let an older poll replace the currently selected analysis.
+                    if (savedStateHandle.get<String>(ACTIVE_JOB_ID) != jobId) break
+                    if (hasObservedActiveWork && job.status == AnalysisJobStatus.COMPLETED) {
+                        mutableSoundEvents.tryEmit(UiSound.SUCCESS)
+                    } else if (hasObservedActiveWork && job.status == AnalysisJobStatus.FAILED) {
+                        mutableSoundEvents.tryEmit(UiSound.FAILURE)
+                    }
+                    hasObservedActiveWork = job.status == AnalysisJobStatus.QUEUED ||
+                        job.status == AnalysisJobStatus.RUNNING
                     mutableState.update { it.copy(isUploading = false, activeJob = job, error = null) }
                     if (job.status.isTerminal) {
                         savedStateHandle.remove<String>(ACTIVE_JOB_ID)
@@ -178,6 +198,7 @@ class AnalysisViewModel(
                     throw cancelled
                 } catch (error: AnalysisApiException) {
                     if (error.statusCode in 400..499 && error.statusCode !in RETRYABLE_CLIENT_STATUS_CODES) {
+                        mutableSoundEvents.tryEmit(UiSound.FAILURE)
                         savedStateHandle.remove<String>(ACTIVE_JOB_ID)
                         mutableState.update {
                             it.copy(isUploading = false, activeJob = null, error = error.message)

@@ -1,9 +1,13 @@
 package com.revsic.app
 
 import android.animation.ValueAnimator
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -22,10 +26,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,6 +54,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -56,10 +66,13 @@ import com.revsic.app.data.SoundProfileWindow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val dashboardTabs = listOf("Overview", "Energy", "Texture", "Patterns")
+private val dashboardTabs = listOf("Overview", "Track detail")
 
 @Composable
-internal fun IncrementalAnalysisDashboard(result: AnalysisResult) {
+internal fun IncrementalAnalysisDashboard(
+    result: AnalysisResult,
+    onPlayRange: (Double, Double?) -> Unit = { _, _ -> },
+) {
     var selectedTab by rememberSaveable(result.filename) { mutableIntStateOf(0) }
     val narrative = remember(result.energyTimeline, result.soundProfileTimeline, result.audio.durationSeconds) {
         buildTrackNarrative(result.energyTimeline, result.soundProfileTimeline, result.audio.durationSeconds)
@@ -99,10 +112,8 @@ internal fun IncrementalAnalysisDashboard(result: AnalysisResult) {
             label = "analysis-section",
         ) { tab ->
             when (tab) {
-                0 -> OverviewSection(result, narrative.overview, narrative.moments)
-                1 -> EnergySection(result.energyTimeline, narrative.moments)
-                2 -> TextureSection(result.soundProfileTimeline, narrative.moments)
-                else -> PatternsSection(result, matches)
+                0 -> OverviewSection(result, narrative.overview, narrative.moments, onPlayRange)
+                else -> TrackDetailSection(result, matches, onPlayRange)
             }
         }
 
@@ -119,99 +130,127 @@ private fun OverviewSection(
     result: AnalysisResult,
     overview: String,
     moments: List<TrackMoment>,
+    onPlayRange: (Double, Double?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        DashboardCard {
-            Text("The overall feel", style = MaterialTheme.typography.titleMedium)
-            Text(overview, style = MaterialTheme.typography.bodyLarge)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                QuickFact("Length", formatDashboardTime(result.audio.durationSeconds), Modifier.weight(1f))
-                QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz", Modifier.weight(1f))
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExpandableAnalysisSection(
+            title = "Energy across the track",
+            summary = result.energyTimeline.takeIf { it.isNotEmpty() }?.let {
+                "${it.size} passages · explore the track's energy shape"
+            } ?: "Energy timeline not available",
+        ) {
+            EnergyTimelineCard(result.energyTimeline, onPlayRange)
+        }
+
+        ExpandableAnalysisSection(
+            title = "The overall feel",
+            summary = "A short read on the track's character and recording details",
+        ) {
+            DashboardCard {
+                Text(overview, style = MaterialTheme.typography.bodyLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    QuickFact("Length", formatDashboardTime(result.audio.durationSeconds), Modifier.weight(1f))
+                    QuickFact("Audio", "${result.audio.sampleRateHz / 1000} kHz", Modifier.weight(1f))
+                }
             }
         }
-        ListeningInsightsCard(result.listeningInsights)
-        SoundBalanceCard(result.soundProfileTimeline)
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Start with these moments", style = MaterialTheme.typography.titleMedium)
+
+        ExpandableAnalysisSection(
+            title = "What to check by ear",
+            summary = if (result.listeningInsights.isEmpty()) {
+                "No standout listening clues"
+            } else {
+                "${result.listeningInsights.size} listening clues · strongest first"
+            },
+        ) {
+            ListeningInsightsCard(result.listeningInsights, onPlayRange)
+        }
+
+        ExpandableAnalysisSection(
+            title = "Moments worth hearing",
+            summary = if (moments.isEmpty()) "No sustained standout moment detected"
+                else "${moments.size} moments · listen to the marked passages",
+        ) {
             if (moments.isEmpty()) {
                 DashboardCard {
-                    Text("No strong change stands out yet.", style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "No strong change stands out yet. You can still explore the energy curve for smaller movements.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                 }
             } else {
-                moments.take(2).forEach { moment -> MomentCard(moment) }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    moments.take(4).forEach { moment -> MomentCard(moment, onPlayRange) }
+                }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SignalMiniCard(
-                title = "Tempo",
-                value = result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "Unclear",
-                note = if ((result.tempoConfidence ?: 0.0) < 0.25) "Low confidence" else "Estimate",
-                modifier = Modifier.weight(1f),
-            )
-            SignalMiniCard(
-                title = "Key",
-                value = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) "Unclear" else result.estimatedKey ?: "Unclear",
-                note = "Mix estimate",
-                modifier = Modifier.weight(1f),
-            )
+
+        ExpandableAnalysisSection(
+            title = "Tempo",
+            summary = result.tempoBpm?.let { "${it.roundToInt()} BPM estimate" } ?: "Compare pulse readings",
+        ) {
+            TempoDetailCard(result)
+        }
+
+        ExpandableAnalysisSection(
+            title = "Harmony",
+            summary = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) {
+                "Explore pitch centre"
+            } else result.estimatedKey ?: "Explore pitch centre",
+        ) {
+            KeyDetailCard(result)
         }
     }
 }
 
 @Composable
-private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
-    var showAllInsights by rememberSaveable(insights.size) { mutableStateOf(false) }
+private fun ListeningInsightsCard(
+    insights: List<ListeningInsight>,
+    onPlayRange: (Double, Double?) -> Unit,
+) {
     val orderedInsights = remember(insights) { insights.sortedByDescending { it.confidence } }
-    val visibleInsights = if (showAllInsights) orderedInsights else orderedInsights.take(2)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
-            if (orderedInsights.isNotEmpty()) {
-                Text(
-                    "${orderedInsights.size} listening clues · strongest first",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+    if (insights.isEmpty()) {
+        DashboardCard {
+            Text(
+                "No standout clue was strong enough to call out. Start with the energy curve, then compare the quietest and busiest passages by ear.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
         }
-        if (insights.isEmpty()) {
-            DashboardCard {
-                Text(
-                    "There isn't enough clear signal evidence to make additional listening observations for this track.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            visibleInsights.forEachIndexed { index, insight ->
+    } else {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            orderedInsights.forEachIndexed { index, insight ->
                 DashboardCard {
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                insight.category.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
+                                insight.category.replaceFirstChar { it.uppercase() },
+                                style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            val time = if (insight.startSeconds != null && insight.endSeconds != null) {
-                                "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}"
-                            } else null
-                            if (time != null) {
+                            if (insight.startSeconds != null && insight.endSeconds != null) {
                                 Text(
-                                    time,
+                                    "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.secondary,
                                 )
                             }
                         }
-                        Text(
-                            insight.title,
-                            style = if (index == 0) MaterialTheme.typography.titleMedium
-                                else MaterialTheme.typography.titleSmall,
-                        )
+                        Text(insight.title, style = MaterialTheme.typography.titleMedium)
                         Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
+                        if (insight.startSeconds != null && insight.endSeconds != null) {
+                            TextButton(onClick = { onPlayRange(insight.startSeconds, insight.endSeconds) }) {
+                                Text("Play this moment")
+                            }
+                        }
+                        Text(
+                            listeningActionFor(insight.category),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                         Text(
                             "Evidence strength · " + when {
                                 insight.confidence >= 0.78 -> "strong"
@@ -224,103 +263,150 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                     }
                 }
             }
-            if (orderedInsights.size > 2) {
-                TextButton(onClick = { showAllInsights = !showAllInsights }) {
-                    Text(if (showAllInsights) "Show fewer clues" else "Show all ${orderedInsights.size} clues")
-                }
-            }
         }
     }
 }
 
 @Composable
-private fun EnergySection(
-    windows: List<EnergyWindow>,
-    moments: List<TrackMoment>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("How the track moves", style = MaterialTheme.typography.titleMedium)
-        EnergyTimelineCard(windows)
-        val energyMoments = moments.filter {
-            it.title == "A quieter stretch" || it.title == "A fuller stretch"
-        }
-        Text("Notable shifts", style = MaterialTheme.typography.titleMedium)
-        if (energyMoments.isEmpty()) {
-            DashboardCard {
-                Text(
-                    "The overall level stays within a fairly narrow range. There isn't a sustained rise or pull-back strong enough to call out.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            energyMoments.forEach { MomentCard(it) }
-        }
-        Text(
-            "The curve compares each passage with this track's own average. It is not a loudness rating across different songs.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun TextureSection(
-    windows: List<SoundProfileWindow>,
-    moments: List<TrackMoment>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("What makes up the sound", style = MaterialTheme.typography.titleMedium)
-        SoundBalanceCard(windows)
-        val textureMoments = moments.filterNot {
-            it.title == "A quieter stretch" || it.title == "A fuller stretch"
-        }
-        Text("Where the balance changes", style = MaterialTheme.typography.titleMedium)
-        if (textureMoments.isEmpty()) {
-            DashboardCard {
-                Text(
-                    "The broad frequency balance stays fairly consistent. RevSic hasn't found a sustained texture change worth highlighting.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            textureMoments.forEach { MomentCard(it) }
-        }
-        Text(
-            "Bass, body and presence describe broad frequency regions. They do not identify individual instruments or separate the mix into stems.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PatternsSection(
+private fun TrackDetailSection(
     result: AnalysisResult,
     matches: List<PassageMatch>,
+    onPlayRange: (Double, Double?) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Patterns that return", style = MaterialTheme.typography.titleMedium)
-        when {
-            result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
-                DashboardCard {
-                    Text("Passage comparison is unavailable for this analysis. Reanalyse with the current version to calculate the required signals.")
-                }
-            matches.isEmpty() -> DashboardCard {
-                Text("No convincing return found. That doesn't mean the song has no repeating sections; the measured signals simply didn't produce a strong match.")
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExpandableAnalysisSection(
+            title = "Energy & movement",
+            summary = result.energyTimeline.takeIf { it.isNotEmpty() }?.let {
+                "${it.size} measured passages · relative energy over time"
+            } ?: "Energy data unavailable",
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                EnergyTimelineCard(result.energyTimeline, onPlayRange)
+                Text(
+                    "The curve compares each passage with this track's own average, not loudness across different songs.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            else -> matches.forEach { match -> PassageMatchCard(match, result.audio.durationSeconds) }
         }
-        Text("A similar measured texture is a listening clue, not proof of a repeated melody, loop or chorus.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("The pulse", style = MaterialTheme.typography.titleMedium)
-        TempoDetailCard(result)
-        Text("Musical key", style = MaterialTheme.typography.titleMedium)
-        KeyDetailCard(result)
+
+        ExpandableAnalysisSection(
+            title = "Arrangement shifts",
+            summary = if (result.structureBoundaries.isEmpty()) {
+                "No sustained shift stands out"
+            } else {
+                "${result.structureBoundaries.size} possible changes · tap to listen around one"
+            },
+        ) {
+            ArrangementChangesCard(result.structureBoundaries, onPlayRange)
+        }
+
+        ExpandableAnalysisSection(
+            title = "Sound texture",
+            summary = if (result.soundProfileTimeline.isEmpty()) {
+                "Texture data unavailable"
+            } else {
+                "Bass · body · presence · air"
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SoundBalanceCard(result.soundProfileTimeline)
+                Text(
+                    "These are broad frequency regions, not individual instruments or separated stems.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        ExpandableAnalysisSection(
+            title = "Returning patterns",
+            summary = when {
+                result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
+                    "Not enough measured data for comparison"
+                matches.isEmpty() -> "No convincing return found"
+                else -> "${matches.size} similar passage pair${if (matches.size == 1) "" else "s"}"
+            },
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                when {
+                    result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
+                        DashboardCard {
+                            Text("Passage comparison is unavailable for this analysis. Reanalyse with the current version to calculate the required signals.")
+                        }
+                    matches.isEmpty() -> DashboardCard {
+                        Text("No convincing return found. That doesn't mean the song has no repeating sections; the measured signals simply didn't produce a strong match.")
+                    }
+                    else -> matches.forEach { match ->
+                        PassageMatchCard(match, result.audio.durationSeconds, onPlayRange)
+                    }
+                }
+                Text(
+                    "A similar measured texture is a listening clue, not proof of a repeated melody, loop or chorus.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
 @Composable
-private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
+private fun ExpandableAnalysisSection(
+    title: String,
+    summary: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    var expanded by rememberSaveable(title) { mutableStateOf(false) }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            shape = RoundedCornerShape(18.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button) { expanded = !expanded }
+                    .semantics {
+                        stateDescription = if (expanded) "Expanded" else "Collapsed"
+                    }
+                    .padding(horizontal = 15.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse $title" else "Expand $title",
+                    modifier = Modifier.rotate(if (expanded) 180f else 0f),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = tween(if (ValueAnimator.areAnimatorsEnabled()) 180 else 0)),
+            exit = shrinkVertically(animationSpec = tween(if (ValueAnimator.areAnimatorsEnabled()) 150 else 0)),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun EnergyTimelineCard(
+    windows: List<EnergyWindow>,
+    onPlayRange: (Double, Double?) -> Unit,
+) {
     var selectedIndex by rememberSaveable(windows.size) { mutableIntStateOf(0) }
     val ordered = remember(windows) { windows.sortedBy { it.startSeconds } }
     if (ordered.isEmpty()) {
@@ -341,7 +427,7 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Track energy", style = MaterialTheme.typography.titleMedium)
+                Text("Energy across the track", style = MaterialTheme.typography.titleMedium)
                 Text(
                     "${formatDashboardTime(selected.startSeconds)}–${formatDashboardTime(selected.endSeconds)}",
                     style = MaterialTheme.typography.labelMedium,
@@ -354,12 +440,23 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
                 color = MaterialTheme.colorScheme.primary,
             )
         }
+        val relativeLevel = selected.relativeDb.roundToInt()
+        Text(
+            when {
+                relativeLevel > 0 -> "${relativeLevel} dB above this track's average energy"
+                relativeLevel < 0 -> "${-relativeLevel} dB below this track's average energy"
+                else -> "Around this track's average energy"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         val density = LocalDensity.current
         val touchSlop = with(density) { 8.dp.toPx() }
         Canvas(
-            modifier = Modifier.fillMaxWidth().height(166.dp)
+            modifier = Modifier.fillMaxWidth().height(190.dp)
                 .semantics {
                     contentDescription = "Interactive track energy graph. Drag or tap to inspect passages. Use accessibility actions to move between passages."
+                    stateDescription = "Passage ${activeIndex + 1} of ${ordered.size}, ${formatDashboardTime(selected.startSeconds)} to ${formatDashboardTime(selected.endSeconds)}"
                     customActions = listOf(
                         CustomAccessibilityAction("Previous passage") {
                             selectedIndex = (selectedIndex - 1).coerceAtLeast(0)
@@ -452,6 +549,9 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
             Text(formatDashboardTime(ordered.last().endSeconds), style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        TextButton(onClick = { onPlayRange(selected.startSeconds, selected.endSeconds) }) {
+            Text("Play selected passage")
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -465,6 +565,51 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
             TextButton(onClick = { selectedIndex = (activeIndex + 1).coerceAtMost(ordered.lastIndex) },
                 enabled = activeIndex < ordered.lastIndex) {
                 Text("Next")
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ArrangementChangesCard(
+    boundaries: List<com.revsic.app.data.StructureBoundary>,
+    onPlayRange: (Double, Double?) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (boundaries.isEmpty()) {
+            DashboardCard {
+                Text(
+                    "No sustained change stands out in the measured pitch balance and broad texture. Explore the energy curve for smaller movements.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        } else {
+            boundaries.take(6).forEach { boundary ->
+                DashboardCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "Possible arrangement change",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            formatDashboardTime(boundary.timeSeconds),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Text(
+                        "The measured pitch balance or broad sound texture changes around this point. Listen for what enters, leaves or changes role.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = { onPlayRange((boundary.timeSeconds - 8.0).coerceAtLeast(0.0), boundary.timeSeconds + 12.0) }) {
+                        Text("Listen around this shift")
+                    }
+                }
             }
         }
     }
@@ -539,7 +684,11 @@ private fun SoundBalanceCard(windows: List<SoundProfileWindow>) {
 }
 
 @Composable
-private fun PassageMatchCard(match: PassageMatch, duration: Double) {
+private fun PassageMatchCard(
+    match: PassageMatch,
+    duration: Double,
+    onPlayRange: (Double, Double?) -> Unit,
+) {
     DashboardCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -555,6 +704,10 @@ private fun PassageMatchCard(match: PassageMatch, duration: Double) {
             )
             Text("The measured pitch balance, broad texture and activity are alike. Listen for whether the arrangement or melody also returns.",
                 style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onPlayRange(match.firstStartSeconds, match.firstEndSeconds) }) { Text("Play first") }
+                TextButton(onClick = { onPlayRange(match.secondStartSeconds, match.secondEndSeconds) }) { Text("Play return") }
+            }
         }
     }
 }
@@ -592,10 +745,10 @@ private fun TempoDetailCard(result: AnalysisResult) {
     DashboardCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "No reliable reading",
+                result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "No single pulse stands out",
                 style = MaterialTheme.typography.headlineSmall,
             )
-            ConfidenceMeter(confidence, if (confidence < 0.25) "Weak evidence" else "Confidence")
+            ConfidenceMeter(confidence, if (confidence < 0.25) "Compare pulse candidates" else "Estimate strength")
             if (candidates.isNotEmpty()) {
                 Text("Other plausible readings: ${candidates.joinToString(" · ") { "${it.bpm.roundToInt()} BPM" }}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -637,7 +790,7 @@ private fun ConfidenceMeter(value: Double, label: String) {
 }
 
 @Composable
-private fun MomentCard(moment: TrackMoment) {
+private fun MomentCard(moment: TrackMoment, onPlayRange: (Double, Double?) -> Unit) {
     DashboardCard {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
@@ -650,6 +803,7 @@ private fun MomentCard(moment: TrackMoment) {
                 )
             }
             Text(moment.explanation, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { onPlayRange(moment.startSeconds, moment.endSeconds) }) { Text("Listen to this moment") }
         }
     }
 }

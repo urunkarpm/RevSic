@@ -5,7 +5,17 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,12 +26,16 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,9 +44,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -44,21 +60,38 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Settings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collect
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
 import com.revsic.app.data.AnalysisResult
 
 @Composable
-fun AnalysisScreen(viewModel: AnalysisViewModel) {
+fun AnalysisScreen(
+    viewModel: AnalysisViewModel,
+    themeMode: AppThemeMode,
+    soundEffectsEnabled: Boolean,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onSoundEffectsChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var exportJson by rememberSaveable { mutableStateOf<String?>(null) }
@@ -89,6 +122,9 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     }
 
     LaunchedEffect(Unit) { viewModel.refreshHistory() }
+    LaunchedEffect(viewModel, soundEffectsEnabled) {
+        viewModel.soundEvents.collect { sound -> if (soundEffectsEnabled) UiSoundEffects.play(context, sound) }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -105,20 +141,39 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         }
     }
 
+    val activeAnalysisId = state.activeJob?.id
+    // A display-name match is not proof of source identity: unrelated files can
+    // share a filename. Legacy history entries without a persisted URI require
+    // an explicit relink action instead of silently attaching the current picker.
+    var explicitRelinkUri by remember(activeAnalysisId) { mutableStateOf<Uri?>(null) }
+    val playbackUri = state.activeJob?.takeIf { it.result != null }?.let { job ->
+        job.sourceUri?.let(Uri::parse) ?: explicitRelinkUri
+    }
+    // A player belongs to one analysis selection, not merely to a URI. Keying by both
+    // prevents a previous analysis' ExoPlayer instance surviving a library switch,
+    // including relinked/reused content URIs.
+    val playbackController = remember(activeAnalysisId, playbackUri) {
+        playbackUri?.let { TrackPlaybackController(context, it) }
+    }
+    DisposableEffect(playbackController) {
+        onDispose { playbackController?.release() }
+    }
+
     val activeStatus = state.activeJob?.status
     val activeJobRunning = activeStatus == AnalysisJobStatus.QUEUED || activeStatus == AnalysisJobStatus.RUNNING
 
     val canStartAnalysis = selectedUri != null && !state.isUploading && !activeJobRunning
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
+            if (selectedTab == 0) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -142,20 +197,11 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                             Box(modifier = Modifier.size(7.dp)) {
                                 Canvas(Modifier.fillMaxSize()) { drawCircle(RevSicColors.chartreuse) }
                             }
-                            Text("ON-DEVICE", style = MaterialTheme.typography.labelSmall,
+                            Text("On-device", style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontWeight = FontWeight.SemiBold)
                         }
                     }
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("Get closer to the music.", style = MaterialTheme.typography.headlineLarge,
-                        color = MaterialTheme.colorScheme.onBackground)
-                    Text(
-                        "See how a track moves, what shapes its sound, and which moments are worth another listen.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
 
@@ -166,14 +212,12 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("START WITH A TRACK", style = MaterialTheme.typography.labelMedium,
+                            Text("Start with a track", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("Listen beneath the surface", style = MaterialTheme.typography.titleLarge)
+                            Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
                         }
-                        Text("01", style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    WaveformAccent()
+                    PianoAccent()
                     if (selectedName != null) {
                         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surface) {
@@ -184,27 +228,29 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                                     style = MaterialTheme.typography.titleLarge)
                                 Text(selectedName.orEmpty(), modifier = Modifier.weight(1f),
                                     style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                                Text("READY", style = MaterialTheme.typography.labelSmall,
+                                Text("Ready", style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else {
-                        Text("Choose an audio file to reveal its energy, texture and recurring patterns.",
+                        Text(
+                            "Choose a mix, demo or reference track. RevSic will map its pulse, energy, tonal centre and arrangement changes.",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) },
+                    OutlinedButton(onClick = { if (soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP); picker.launch(arrayOf("audio/*")) },
                         enabled = !state.isUploading && !activeJobRunning,
                         modifier = Modifier.fillMaxWidth()) {
                         Text(if (selectedName == null) "Choose audio file" else "Choose a different file")
                     }
-                    Button(onClick = { selectedUri?.let(viewModel::analyze) },
+                    Button(onClick = { UiSoundEffects.play(context, UiSound.TAP); selectedUri?.let(viewModel::analyze) },
                         enabled = canStartAnalysis,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(16.dp)) {
                         Text(if (state.isUploading) "Preparing analysis…" else "Analyse track")
                     }
-                    Text("Private by design · Audio is analysed locally on this device.",
+                    Text("Your audio stays on this device during analysis.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -230,44 +276,341 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             exportError?.let { InlineNotice("Export failed: $it", isError = true) }
             state.activeJob?.let { job ->
                 AnalysisProgressCard(job = job, onCancel = viewModel::cancelAnalysis) {
-                    if (job.result != null) AnalysisResults(job.result, onExport = exportAnalysis)
+                    if (job.result != null) AnalysisResults(
+                        job.result, playbackController, job.id, job.filename, playbackUri,
+                        canRelink = job.sourceUri == null && selectedUri != null,
+                        onRelink = { explicitRelinkUri = selectedUri },
+                        onExport = exportAnalysis,
+                    )
                     else InlineNotice("The local analysis completed without a readable result.", isError = true)
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Your library", style = MaterialTheme.typography.headlineSmall)
-                        Text(if (state.history.isEmpty()) "Your listening work, kept on this device."
-                            else state.history.size.toString() + " saved analyses",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text("LOCAL", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                }
-                state.historyError?.let { InlineNotice(it, isError = true) }
-                if (state.history.isEmpty()) {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Your next deep listen starts here", style = MaterialTheme.typography.titleMedium)
-                            Text("Analysed tracks will appear here, ready to revisit whenever you need them.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else {
-                    state.history.forEach { job ->
-                        HistoryItem(job, onOpen = { viewModel.openAnalysis(job) },
-                            onDelete = { viewModel.deleteAnalysis(job.id) })
-                    }
+            Spacer(modifier = Modifier.height(8.dp))
+            } else if (selectedTab == 1) {
+                HistoryScreen(
+                    history = state.history,
+                    historyError = state.historyError,
+                    onOpen = { job -> viewModel.openAnalysis(job); selectedTab = 0 },
+                    onDelete = viewModel::deleteAnalysis,
+                )
+            } else {
+                SettingsScreen(
+                    historyCount = state.history.size,
+                    themeMode = themeMode,
+                    soundEffectsEnabled = soundEffectsEnabled,
+                    onThemeModeChange = onThemeModeChange,
+                    onSoundEffectsChange = onSoundEffectsChange,
+                )
+            }
+        }
+        if (playbackController != null && state.activeJob?.result != null) {
+            Box(
+                modifier = Modifier.align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 8.dp)
+                    .padding(bottom = 76.dp),
+            ) {
+                TrackPlaybackPanel(playbackController)
+            }
+        }
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp)
+                .shadow(18.dp, CircleShape),
+            shape = CircleShape,
+            color = RevSicColors.ivory,
+            contentColor = RevSicColors.carbon,
+        ) {
+            Row(
+                modifier = Modifier.padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RevSicNavigationItem(
+                    label = "Analyse",
+                    selected = selectedTab == 0,
+                    activeColor = RevSicColors.chartreuse,
+                    icon = Icons.Outlined.GraphicEq,
+                    onClick = {
+                        if (selectedTab != 0 && soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP)
+                        selectedTab = 0
+                    },
+                )
+                RevSicNavigationItem(
+                    label = "History",
+                    selected = selectedTab == 1,
+                    activeColor = RevSicColors.cyan,
+                    icon = Icons.Outlined.History,
+                    onClick = {
+                        if (selectedTab != 1 && soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP)
+                        selectedTab = 1
+                    },
+                )
+                RevSicNavigationItem(
+                    label = "Settings",
+                    selected = selectedTab == 2,
+                    activeColor = RevSicColors.coral,
+                    icon = Icons.Outlined.Settings,
+                    onClick = {
+                        if (selectedTab != 2 && soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP)
+                        selectedTab = 2
+                    },
+                )
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun RevSicNavigationItem(
+    label: String,
+    selected: Boolean,
+    activeColor: Color,
+    icon: ImageVector,
+    onClick: () -> Unit,
+) {
+    val itemWidth by animateDpAsState(
+        targetValue = if (selected) 132.dp else 56.dp,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "navigation-item-width",
+    )
+    val iconTint = if (selected) RevSicColors.carbon else RevSicColors.subtleSage
+    Row(
+        modifier = Modifier
+            .width(itemWidth)
+            .height(56.dp)
+            .clip(CircleShape)
+            .background(if (selected) activeColor else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
+            .padding(horizontal = 15.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(22.dp),
+        )
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(180, delayMillis = 60)) + expandHorizontally(animationSpec = tween(240)),
+            exit = fadeOut(tween(90)) + shrinkHorizontally(animationSpec = tween(180)),
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.padding(start = 9.dp),
+                color = RevSicColors.carbon,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    historyCount: Int,
+    themeMode: AppThemeMode,
+    soundEffectsEnabled: Boolean,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onSoundEffectsChange: (Boolean) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Make RevSic work the way you listen.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsGroup(title = "APPEARANCE", subtitle = "Carbon Pulse theme") {
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Choose how RevSic looks. System follows your device setting.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode == mode,
+                        onClick = { onThemeModeChange(mode) },
+                        label = {
+                            Text(
+                                when (mode) {
+                                    AppThemeMode.SYSTEM -> "System"
+                                    AppThemeMode.DARK -> "Dark"
+                                    AppThemeMode.LIGHT -> "Light"
+                                },
+                            )
+                        },
+                    )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+        }
+
+        SettingsGroup(title = "SOUND & FEEDBACK", subtitle = "Small interface details") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Interface sounds", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Subtle tones for taps and analysis outcomes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = soundEffectsEnabled,
+                    onCheckedChange = onSoundEffectsChange,
+                )
+            }
+        }
+
+        SettingsGroup(title = "ANALYSIS", subtitle = "Local-first by design") {
+            SettingsInfoRow("Processing", "On-device")
+            SettingsInfoRow("Audio handling", "Temporary PCM is cleaned up after processing")
+            SettingsInfoRow("History limit", "Up to 100 completed analyses")
+        }
+
+        SettingsGroup(title = "STORAGE & HISTORY", subtitle = "Your saved work") {
+            SettingsInfoRow("Saved analyses", historyCount.toString())
+            SettingsInfoRow("Storage location", "Private app storage")
+            Text(
+                "Manage individual entries from the History tab. Export a result from its analysis page before removing it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsGroup(title = "ABOUT REVSIC", subtitle = "Product information") {
+            SettingsInfoRow("Version", BuildConfig.VERSION_NAME)
+            SettingsInfoRow("Platform", "Android")
+            SettingsInfoRow("Design system", "Carbon Pulse")
+        }
+
+        Text(
+            "More playback and analysis controls will appear here when they can be applied consistently across every supported audio format.",
+            modifier = Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    subtitle: String,
+    content: @Composable () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(subtitle, style = MaterialTheme.typography.titleMedium)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            modifier = Modifier.widthIn(max = 190.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+        )
+    }
+}
+
+@Composable
+private fun HistoryScreen(
+    history: List<AnalysisJob>,
+    historyError: String?,
+    onOpen: (AnalysisJob) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("History", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(
+                if (history.isEmpty()) "Your analysed tracks will be kept here on this device."
+                else "${history.size} saved ${if (history.size == 1) "analysis" else "analyses"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        historyError?.let { InlineNotice(it, isError = true) }
+        if (history.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "When you analyse a song, it will appear here so you can return to its results.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            history.forEach { job ->
+                HistoryItem(job, onOpen = { onOpen(job) }, onDelete = { onDelete(job.id) })
+            }
         }
     }
 }
@@ -351,13 +694,42 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
 }
 
 @Composable
-private fun AnalysisResults(result: AnalysisResult, onExport: (AnalysisResult) -> Unit) {
+private fun AnalysisResults(
+    result: AnalysisResult,
+    playbackController: TrackPlaybackController?,
+    analysisId: String,
+    filename: String,
+    sourceUri: Uri?,
+    canRelink: Boolean,
+    onRelink: () -> Unit,
+    onExport: (AnalysisResult) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
+        if (playbackController == null) {
+            InlineNotice(
+                "The original audio file is not linked. Select the exact source file, then explicitly confirm it below.",
+                isError = false,
+            )
+            if (canRelink) {
+                OutlinedButton(onClick = onRelink, modifier = Modifier.fillMaxWidth()) {
+                    Text("Use selected file for this analysis")
+                }
+            }
+        }
         OutlinedButton(onClick = { onExport(result) }, modifier = Modifier.fillMaxWidth()) {
             Text("Export analysis JSON")
         }
-        IncrementalAnalysisDashboard(result)
+        IncrementalAnalysisDashboard(result, onPlayRange = { start, end -> playbackController?.playAt(start, end) })
+        StemStudioSection(
+            analysisId = analysisId,
+            filename = filename,
+            sourceUri = sourceUri,
+            originalIsPlaying = playbackController?.isPlaying == true,
+            onStemPlaybackStarted = {
+                if (playbackController?.isPlaying == true) playbackController.togglePlayback()
+            },
+        )
         Text(
             "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,

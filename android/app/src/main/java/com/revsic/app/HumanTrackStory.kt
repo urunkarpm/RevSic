@@ -88,12 +88,12 @@ private fun TempoStory(result: AnalysisResult) {
     val uncertain = confidence == null || confidence < 0.25
 
     StoryCard(
-        title = if (uncertain) "The pulse is not clear yet" else "The pulse",
+        title = if (uncertain) "Pulse candidates to compare" else "The pulse",
         body = buildString {
             if (uncertain) {
                 append("RevSic's current best reading is ")
-                append(result.tempoBpm?.let { "${it.toInt()} BPM" } ?: "inconclusive")
-                append(", but the evidence is weak. Treat this as a clue, not the track's confirmed tempo.")
+                append(result.tempoBpm?.let { "${it.toInt()} BPM" } ?: "no single reading stands out")
+                append(". The groove may support more than one beat interpretation. Compare the candidates with the kick, snare and phrase accents by listening.")
             } else {
                 append("The strongest tempo reading is about ${result.tempoBpm?.let { it.toInt() } ?: "unknown"} BPM. It is still an estimate from the finished mix.")
             }
@@ -111,11 +111,11 @@ private fun KeyStory(result: AnalysisResult) {
     val confidence = result.estimatedKeyConfidence ?: 0.0
     val key = result.estimatedKey
     val body = if (key.isNullOrBlank() || confidence < 0.12) {
-        "The harmony isn't clear enough for RevSic to name a reliable key. That's better than showing a confident-looking guess."
+        "Several pitch centres compete in this mix, so RevSic is holding back a single key label. Recheck a sustained chord or a passage with fewer overlapping sounds."
     } else {
         "A possible centre is $key, but this is only a tentative estimate from the mixed audio."
     }
-    StoryCard(title = "Musical key", body = body)
+    StoryCard(title = if (key.isNullOrBlank() || confidence < 0.12) "Harmonic centre to investigate" else "Musical key", body = body)
 }
 
 @Composable

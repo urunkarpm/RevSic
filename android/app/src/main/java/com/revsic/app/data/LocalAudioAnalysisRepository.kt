@@ -76,9 +76,9 @@ class LocalAudioAnalysisRepository internal constructor(
             ))
             .addTag(LocalAudioAnalysisWorker.TAG)
             .build()
-        saveMetadata(requestId.toString(), filename, createdAt)
+        saveMetadata(requestId.toString(), filename, createdAt, uri.toString())
         workManager.enqueueUniqueWork("revsic-analysis-$requestId", ExistingWorkPolicy.KEEP, request)
-        AnalysisJob(requestId.toString(), filename, AnalysisJobStatus.QUEUED, "queued", null, null, createdAt, createdAt)
+        AnalysisJob(requestId.toString(), filename, AnalysisJobStatus.QUEUED, "queued", null, null, createdAt, createdAt, uri.toString())
     }
 
     /** Worker entry point. WorkManager owns this operation's lifetime and retries. */
@@ -103,7 +103,7 @@ class LocalAudioAnalysisRepository internal constructor(
             val job = AnalysisJob(
                 id = jobId, filename = filename, status = AnalysisJobStatus.COMPLETED,
                 stage = "completed", result = result, error = null,
-                createdAt = createdAt.ifBlank { now }, updatedAt = now,
+                createdAt = createdAt.ifBlank { now }, updatedAt = now, sourceUri = uri.toString(),
             )
             save(job, JSONObject(json))
             job
@@ -152,6 +152,7 @@ class LocalAudioAnalysisRepository internal constructor(
         val metadata = readMetadata(id)
         val filename = metadata.optString("filename", "Audio track")
         val createdAt = metadata.optString("created_at", "")
+        val sourceUri = metadata.optString("source_uri").takeIf { it.isNotBlank() && it != "null" }
         if (info.state == WorkInfo.State.SUCCEEDED) {
             return load().firstOrNull { it.id == id }
                 ?: throw IOException("The completed analysis result is not available.")
@@ -167,7 +168,7 @@ class LocalAudioAnalysisRepository internal constructor(
             ?: if (status == AnalysisJobStatus.QUEUED) "queued" else status.name.lowercase()
         val error = info.outputData.getString(LocalAudioAnalysisWorker.KEY_ERROR)
         val updatedAt = Instant.now().toString()
-        val job = AnalysisJob(id, filename, status, stage, null, error, createdAt, updatedAt)
+        val job = AnalysisJob(id, filename, status, stage, null, error, createdAt, updatedAt, sourceUri)
         if (status.isTerminal) {
             load().firstOrNull { it.id == id }?.let { return it }
             if (metadata.length() == 0) {
@@ -199,10 +200,10 @@ class LocalAudioAnalysisRepository internal constructor(
         filename
     }
 
-    private fun saveMetadata(id: String, filename: String, createdAt: String) {
+    private fun saveMetadata(id: String, filename: String, createdAt: String, sourceUri: String) {
         synchronized(lock) {
             val root = readMetadataRoot()
-            root.put(id, JSONObject().put("filename", filename).put("created_at", createdAt))
+            root.put(id, JSONObject().put("filename", filename).put("created_at", createdAt).put("source_uri", sourceUri))
             writeMetadataRoot(root)
         }
     }

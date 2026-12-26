@@ -27,6 +27,18 @@ class AnalysisJobHistoryStoreTest {
     }
 
     @Test
+    fun persistsSourceUriForPlaybackAfterHistoryReload() {
+        val directory = Files.createTempDirectory("revsic-playback-history").toFile()
+        val file = directory.resolve("analysis-history.json")
+        val store = AnalysisJobHistoryStore(file)
+        store.save(job("playback-job", AnalysisJobStatus.COMPLETED).copy(sourceUri = "content://media/audio/42"), JSONObject())
+
+        val restored = AnalysisJobHistoryStore(file).load().single()
+        assertEquals("content://media/audio/42", restored.sourceUri)
+        directory.deleteRecursively()
+    }
+
+    @Test
     fun savingSameJobReplacesItInsteadOfCreatingDuplicates() {
         val directory = Files.createTempDirectory("revsic-history").toFile()
         val store = AnalysisJobHistoryStore(directory.resolve("history.json"))

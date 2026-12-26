@@ -9,6 +9,7 @@ val debugApiBaseUrl = providers.gradleProperty("REVSIC_DEBUG_API_BASE_URL").orEl
 android {
     namespace = "com.revsic.app"
     compileSdk = 35
+    ndkVersion = "27.2.12479018"
     defaultConfig {
         applicationId = "com.revsic.app"
         minSdk = 26
@@ -17,11 +18,26 @@ android {
         versionName = "0.4.0"
         buildConfigField("String", "API_BASE_URL", "\"$productionApiBaseUrl\"")
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf(
+                    "-DSDENGINE_JNI=ON",
+                    "-DSDENGINE_JNI_CLASS=com/revsic/app/NativeEngine",
+                    "-DSDENGINE_TOOLS=OFF",
+                )
+            }
+        }
     }
     buildTypes {
         getByName("debug") { buildConfigField("String", "API_BASE_URL", "\"$debugApiBaseUrl\"") }
     }
     buildFeatures { compose = true; buildConfig = true }
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -36,9 +52,12 @@ dependencies {
     androidTestImplementation(composeBom)
     implementation("androidx.activity:activity-compose:1.10.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
+    implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7")
