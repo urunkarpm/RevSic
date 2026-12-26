@@ -1,0 +1,306 @@
+package com.revsic.app.data
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.revsic.app.NativeEngine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.time.Instant
+import java.util.UUID
+
+/**
+ * Generates AI-separated stems locally. The source track is never uploaded.
+ * A dedicated worker keeps the expensive native inference away from the UI.
+ */
+class StemSeparationWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+
+    override suspend fun doWork(): Result {
+        val source = inputData.getString(KEY_SOURCE_URI)
+            ?: return Result.failure(workDataOf(KEY_ERROR to "Choose the original audio file again."))
+        val filename = inputData.getString(KEY_FILENAME) ?: "Audio track"
+        val separationId = inputData.getString(KEY_SEPARATION_ID) ?: id.toString()
+        val tempDir = File(applicationContext.cacheDir, "revsic-stems-$separationId")
+        val outputDir = File(applicationContext.filesDir, "stem-studio/$separationId")
+        val pcm16 = File(tempDir, "decoded.pcm")
+        val rawFloat = File(tempDir, "input.f32")
+        val prepared = File(tempDir, "prepared.f32")
+
+        return try {
+            tempDir.mkdirs()
+            setStage("Checking separation model", 0f)
+            setForeground(foregroundInfo("Checking separation model"))
+            val model = StemModelStore(applicationContext).ensureModel { fraction ->
+                setStage("Downloading separation model", fraction * 0.12f)
+            }
+
+            setStage("Decoding original audio", 0.12f)
+            val decoded = LocalAudioDecoder(applicationContext.contentResolver)
+                .decode(Uri.parse(source), pcm16)
+
+            setStage("Preparing audio for separation", 0.18f)
+            pcm16ToFloat32(pcm16, rawFloat)
+            pcm16.delete()
+            NativeEngine.prepareInput(rawFloat.absolutePath, decoded.sampleRateHz, decoded.channels,
+                prepared.absolutePath, NativeEngine.ProgressListener { fraction, _ ->
+                    !isStopped && runCatching {
+                        setProgressAsync(workDataOf(KEY_PROGRESS to (0.18f + fraction * 0.12f)))
+                    }.isSuccess
+                })
+            rawFloat.delete()
+
+            setStage("Loading local separation model", 0.30f)
+            NativeEngine.loadModel(model.absolutePath)
+            outputDir.deleteRecursively()
+            check(outputDir.mkdirs() || outputDir.isDirectory) { "RevSic could not create the stem output folder." }
+
+            setStage("Separating vocals and instruments", 0.32f)
+            val selected = setOf("vocals", "drums", "bass", "other")
+            NativeEngine.separate(
+                prepared = prepared.absolutePath,
+                outputDirectory = outputDir.absolutePath,
+                selected = selected,
+                segmentThreads = 1,
+                computeThreads = 0,
+                useGpu = true,
+                listener = NativeEngine.ProgressListener { fraction, stage ->
+                    val progress = 0.32f + fraction.coerceIn(0f, 1f) * 0.66f
+                    setProgressAsync(workDataOf(KEY_PROGRESS to progress, KEY_STAGE to stage))
+                    !isStopped
+                },
+            )
+            prepared.delete()
+
+            val stems = selected.associateWith { name ->
+                File(outputDir, "$name.wav").also { file ->
+                    check(file.isFile && file.length() > WAV_HEADER_BYTES) {
+                        "The separation engine did not produce a usable $name stem."
+                    }
+                }
+            }
+            val manifest = JSONObject()
+                .put("id", separationId)
+                .put("source_uri", source)
+                .put("filename", filename)
+                .put("model", StemModelStore.MODEL_VERSION)
+                .put("engine", "Demucs v4 htdemucs_6s")
+                .put("generated_at", Instant.now().toString())
+                .put("duration_seconds", decoded.durationSeconds)
+                .put("stems", JSONArray().also { array ->
+                    stems.forEach { (name, file) ->
+                        array.put(JSONObject().put("name", name).put("path", file.absolutePath).put("bytes", file.length()))
+                    }
+                })
+            File(outputDir, MANIFEST_NAME).writeText(manifest.toString(2))
+            setStage("Stems ready", 1f)
+            Result.success(workDataOf(KEY_OUTPUT_DIR to outputDir.absolutePath, KEY_SEPARATION_ID to separationId))
+        } catch (cancelled: CancellationException) {
+            outputDir.deleteRecursively()
+            throw cancelled
+        } catch (error: UnsatisfiedLinkError) {
+            outputDir.deleteRecursively()
+            Result.failure(workDataOf(KEY_ERROR to "Stem Studio's native engine is unavailable on this device build."))
+        } catch (error: Exception) {
+            outputDir.deleteRecursively()
+            Result.failure(workDataOf(KEY_ERROR to (error.message ?: "Stem separation could not be completed.")))
+        } finally {
+            pcm16.delete()
+            rawFloat.delete()
+            prepared.delete()
+            tempDir.deleteRecursively()
+        }
+    }
+
+    override fun onStopped() {
+        NativeEngine.cancel()
+        super.onStopped()
+    }
+
+    private suspend fun setStage(stage: String, progress: Float) {
+        setProgress(workDataOf(KEY_STAGE to stage, KEY_PROGRESS to progress.coerceIn(0f, 1f)))
+    }
+
+    private fun foregroundInfo(stage: String): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Stem separation", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle("RevSic is separating stems")
+            .setContentText(stage)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else ForegroundInfo(NOTIFICATION_ID, notification)
+    }
+
+    private suspend fun pcm16ToFloat32(source: File, destination: File) = withContext(Dispatchers.IO) {
+        require(source.isFile && source.length() >= 2L && source.length() % 2L == 0L) {
+            "The decoded track contains no valid PCM samples."
+        }
+        BufferedInputStream(FileInputStream(source)).use { input ->
+            BufferedOutputStream(FileOutputStream(destination)).use { output ->
+                val bytes = ByteArray(64 * 1024)
+                val out = java.nio.ByteBuffer.allocate(bytes.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                while (true) {
+                    ensureActiveForWorker()
+                    val count = input.read(bytes)
+                    if (count < 0) break
+                    require(count % 2 == 0) { "Decoded audio ended on an incomplete PCM sample." }
+                    out.clear()
+                    var offset = 0
+                    while (offset < count) {
+                        val sample = ((bytes[offset].toInt() and 0xff) or (bytes[offset + 1].toInt() shl 8)).toShort()
+                        out.putFloat(sample.toFloat() / 32768f)
+                        offset += 2
+                    }
+                    output.write(out.array(), 0, out.position())
+                }
+            }
+        }
+    }
+
+    private fun ensureActiveForWorker() {
+        if (isStopped) throw CancellationException("Stem separation cancelled.")
+    }
+
+    companion object {
+        const val KEY_SOURCE_URI = "stem_source_uri"
+        const val KEY_FILENAME = "stem_filename"
+        const val KEY_SEPARATION_ID = "stem_separation_id"
+        const val KEY_STAGE = "stem_stage"
+        const val KEY_PROGRESS = "stem_progress"
+        const val KEY_OUTPUT_DIR = "stem_output_dir"
+        const val KEY_ERROR = "stem_error"
+        private const val CHANNEL_ID = "revsic-stem-separation"
+        private const val NOTIFICATION_ID = 4202
+        private const val MANIFEST_NAME = "manifest.json"
+        private const val WAV_HEADER_BYTES = 44L
+    }
+}
+
+internal class StemModelStore(context: Context) {
+    private val modelFile = File(context.filesDir, "models/$MODEL_FILENAME")
+
+    suspend fun ensureModel(onProgress: suspend (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        if (isValidModel(modelFile)) return@withContext modelFile
+        modelFile.parentFile?.mkdirs()
+        val partial = File(modelFile.parentFile, "$MODEL_FILENAME.download")
+        partial.delete()
+        val connection = (URL(MODEL_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "RevSic-Android")
+        }
+        try {
+            connection.connect()
+            check(connection.responseCode in 200..299) { "The separation model download failed (HTTP ${connection.responseCode})." }
+            val expectedLength = connection.contentLengthLong
+            check(expectedLength in 1..MAX_MODEL_BYTES) { "The separation model download has an unexpected size." }
+            connection.inputStream.use { input ->
+                FileOutputStream(partial).use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    var copied = 0L
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        output.write(buffer, 0, count)
+                        copied += count
+                        onProgress((copied.toFloat() / expectedLength).coerceIn(0f, 1f))
+                    }
+                    output.fd.sync()
+                }
+            }
+            check(partial.length() == expectedLength) { "The separation model download was incomplete." }
+            check(sha256(partial) == MODEL_SHA256) { "The separation model failed its integrity check. Please download it again." }
+            if (!partial.renameTo(modelFile)) {
+                partial.copyTo(modelFile, overwrite = true)
+                partial.delete()
+            }
+            modelFile
+        } catch (error: Exception) {
+            partial.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isValidModel(file: File): Boolean =
+        file.isFile && file.length() in 1..MAX_MODEL_BYTES && runCatching { sha256(file) == MODEL_SHA256 }.getOrDefault(false)
+
+    private fun sha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    companion object {
+        const val MODEL_VERSION = "htdemucs_6s-v4.1.0"
+        private const val MODEL_FILENAME = "5c90dfd2.safetensors"
+        private const val MODEL_URL = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors"
+        private const val MODEL_SHA256 = "d2a1745f0744721f6b8ca5bf469b67c651ea5ed1b52998cab033b2158609d411"
+        private const val MAX_MODEL_BYTES = 100L * 1024 * 1024
+    }
+}
+
+/** Enqueue one persistent separation job for the source file already selected by the user. */
+internal object StemSeparationScheduler {
+    fun enqueue(context: Context, uri: Uri, filename: String, separationId: String = UUID.randomUUID().toString()): UUID {
+        val request = OneTimeWorkRequestBuilder<StemSeparationWorker>()
+            .setInputData(Data.Builder()
+                .putString(StemSeparationWorker.KEY_SOURCE_URI, uri.toString())
+                .putString(StemSeparationWorker.KEY_FILENAME, filename)
+                .putString(StemSeparationWorker.KEY_SEPARATION_ID, separationId)
+                .build())
+            .addTag(TAG)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            "revsic-stem-separation-$separationId", ExistingWorkPolicy.KEEP, request,
+        )
+        return request.id
+    }
+
+    private const val TAG = "revsic-stem-separation"
+}
