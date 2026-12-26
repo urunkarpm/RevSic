@@ -11,6 +11,8 @@ from collections.abc import Sequence
 from statistics import median
 
 MAX_STRUCTURE_FRAMES = 512
+MAX_FEATURE_DIMENSIONS = 128
+MAX_FEATURE_MAGNITUDE = 1e12
 
 
 def _validated_vectors(features: Sequence[Sequence[float]]) -> list[list[float]]:
@@ -26,12 +28,14 @@ def _validated_vectors(features: Sequence[Sequence[float]]) -> list[list[float]]
         values = list(vector)
         if not values:
             raise ValueError("Feature vectors must not be empty.")
+        if len(values) > MAX_FEATURE_DIMENSIONS:
+            raise ValueError(f"Feature vectors are limited to {MAX_FEATURE_DIMENSIONS} dimensions.")
         if width is None:
             width = len(values)
         elif len(values) != width:
             raise ValueError("Feature vectors must all have the same width.")
         if any(isinstance(value, bool) or not isinstance(value, (int, float))
-               or not math.isfinite(value) for value in values):
+               or not math.isfinite(value) or abs(value) > MAX_FEATURE_MAGNITUDE for value in values):
             raise ValueError("Feature values must be finite numbers.")
         vectors.append([float(value) for value in values])
     return vectors
@@ -41,10 +45,12 @@ def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     """Return bounded cosine similarity; zero vectors are treated as dissimilar."""
     if (isinstance(left, (str, bytes)) or isinstance(right, (str, bytes))
             or not isinstance(left, Sequence) or not isinstance(right, Sequence)
-            or len(left) != len(right) or not left):
+            or len(left) != len(right) or not left
+            or len(left) > MAX_FEATURE_DIMENSIONS):
         raise ValueError("Vectors must be numeric sequences with the same non-zero width.")
     if any(isinstance(value, bool) or not isinstance(value, (int, float))
-           or not math.isfinite(value) for vector in (left, right) for value in vector):
+           or not math.isfinite(value) or abs(value) > MAX_FEATURE_MAGNITUDE
+           for vector in (left, right) for value in vector):
         raise ValueError("Vector values must be finite numbers.")
     numerator = sum(a * b for a, b in zip(left, right))
     left_norm = math.sqrt(sum(value * value for value in left))
@@ -85,9 +91,13 @@ def detect_novelty_boundaries(
     A boundary is a candidate feature-frame index, not a semantic section label.
     """
     vectors = _validated_vectors(features)
-    if context_radius < 1 or minimum_distance < 1 or max_boundaries < 1:
-        raise ValueError("Context radius, minimum distance and result limit must be positive.")
-    if (not math.isfinite(minimum_novelty) or not 0.0 <= minimum_novelty <= 2.0
+    integer_bounds = (context_radius, minimum_distance, max_boundaries)
+    if any(isinstance(value, bool) or not isinstance(value, int) or value < 1
+           for value in integer_bounds):
+        raise ValueError("Context radius, minimum distance and result limit must be positive integers.")
+    if (isinstance(minimum_novelty, bool) or not isinstance(minimum_novelty, (int, float))
+            or not math.isfinite(minimum_novelty) or not 0.0 <= minimum_novelty <= 2.0
+            or isinstance(mad_multiplier, bool) or not isinstance(mad_multiplier, (int, float))
             or not math.isfinite(mad_multiplier) or mad_multiplier < 0.0):
         raise ValueError("Invalid novelty threshold configuration.")
     if len(vectors) < context_radius * 2 + 1:
@@ -150,9 +160,12 @@ def find_repeated_passages(
     """
     vectors = _validated_vectors(features)
     count = len(vectors)
-    if min_length < 2 or max_length < min_length or minimum_gap < 0 or max_matches < 1:
+    integer_bounds = (min_length, max_length, minimum_gap, max_matches)
+    if (any(isinstance(value, bool) or not isinstance(value, int) for value in integer_bounds)
+            or min_length < 2 or max_length < min_length or minimum_gap < 0 or max_matches < 1):
         raise ValueError("Invalid repeated-passage bounds.")
-    if not math.isfinite(similarity_threshold) or not -1.0 <= similarity_threshold <= 1.0:
+    if (isinstance(similarity_threshold, bool) or not isinstance(similarity_threshold, (int, float))
+            or not math.isfinite(similarity_threshold) or not -1.0 <= similarity_threshold <= 1.0):
         raise ValueError("Similarity threshold must be between -1 and 1.")
     if count < min_length * 2 + minimum_gap:
         return []
