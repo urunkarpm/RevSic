@@ -261,33 +261,12 @@ private fun StemStudioCard(content: @Composable () -> Unit) {
 }
 
 internal class StemMixerController(context: Context, stems: List<StemTrackFile>) {
-    private val players = stems.associate { stem ->
-        stem.name to ExoPlayer.Builder(context.applicationContext).build().apply {
-            setAudioAttributes(AudioAttributes.DEFAULT, false)
-            setMediaItem(MediaItem.fromUri(Uri.fromFile(stem.file)))
-            volume = 0f
-            prepare()
-            addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(playing: Boolean) {
-                    if (stem.name == masterName) isPlaying = playing
-                }
-                override fun onPlaybackStateChanged(state: Int) {
-                    if (stem.name == masterName && state == Player.STATE_READY) {
-                        durationMs = duration.coerceAtLeast(0L)
-                    }
-                }
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    playbackError = "A stem could not be played. Try creating the stems again."
-                    pause()
-                }
-            })
-        }
-    }
     val stemNames = stems.map { it.name }
     private val masterName = stemNames.first()
     private val gains = mutableStateMapOf<String, Float>().apply { stemNames.forEach { put(it, 1f) } }
     private val muted = mutableStateMapOf<String, Boolean>().apply { stemNames.forEach { put(it, false) } }
     private val solo = mutableStateMapOf<String, Boolean>().apply { stemNames.forEach { put(it, false) } }
+
     var isPlaying by mutableStateOf(false)
         private set
     var positionMs by mutableLongStateOf(0L)
@@ -297,6 +276,35 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
     var playbackError by mutableStateOf<String?>(null)
         private set
 
+    private val players = stems.associate { stem ->
+        val player = ExoPlayer.Builder(context.applicationContext).build()
+        player.setAudioAttributes(AudioAttributes.DEFAULT, false)
+        player.setMediaItem(MediaItem.fromUri(Uri.fromFile(stem.file)))
+        player.volume = 0f
+        player.addListener(object : Player.Listener {
+            override fun onIsPlayingChanged(playing: Boolean) {
+                if (stem.name == masterName) this@StemMixerController.isPlaying = playing
+            }
+
+            override fun onPlaybackStateChanged(state: Int) {
+                if (stem.name == masterName && state == Player.STATE_READY) {
+                    this@StemMixerController.durationMs = player.duration.coerceAtLeast(0L)
+                }
+                if (stem.name == masterName && state == Player.STATE_ENDED) {
+                    this@StemMixerController.pause()
+                }
+            }
+
+            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                this@StemMixerController.playbackError =
+                    "A stem could not be played. Try creating the stems again."
+                this@StemMixerController.pause()
+            }
+        })
+        player.prepare()
+        stem.name to player
+    }
+
     init { applyGains() }
 
     fun gain(name: String) = gains[name] ?: 1f
@@ -305,7 +313,10 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
 
     fun togglePlayback() {
         playbackError = null
-        if (isPlaying) pause() else {
+        if (isPlaying) {
+            pause()
+        } else {
+            if (durationMs > 0L && positionMs >= durationMs) seekTo(0L)
             val target = positionMs
             players.values.forEach { player ->
                 if (kotlin.math.abs(player.currentPosition - target) > 80L) player.seekTo(target)
@@ -316,7 +327,7 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
     }
 
     fun pause() {
-        players.values.forEach(ExoPlayer::pause)
+        players.values.forEach { it.pause() }
         isPlaying = false
     }
 
@@ -363,7 +374,7 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
 
     fun release() {
         pause()
-        players.values.forEach(ExoPlayer::release)
+        players.values.forEach { it.release() }
     }
 
     private fun applyGains() {
