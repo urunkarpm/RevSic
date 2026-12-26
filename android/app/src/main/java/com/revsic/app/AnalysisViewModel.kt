@@ -167,6 +167,9 @@ class AnalysisViewModel(
             while (isActive) {
                 try {
                     val job = repository.get(jobId)
+                    // A repository response can race with a library selection change.
+                    // Never let an older poll replace the currently selected analysis.
+                    if (savedStateHandle.get<String>(ACTIVE_JOB_ID) != jobId) break
                     mutableState.update { it.copy(isUploading = false, activeJob = job, error = null) }
                     if (job.status.isTerminal) {
                         savedStateHandle.remove<String>(ACTIVE_JOB_ID)
