@@ -10,7 +10,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -115,7 +114,6 @@ internal object UiSoundEffects {
         return ShortArray(count) { index ->
             val time = index.toDouble() / sampleRate
             val progress = (time / durationSeconds).coerceIn(0.0, 1.0)
-            val frequency = startHz + (endHz - startHz) * progress
             val phase = 2.0 * PI * (startHz * time +
                 (endHz - startHz) * time * time / (2.0 * durationSeconds))
             val attackMs = if (sound == UiSound.TAP) 2.0 else 9.0
