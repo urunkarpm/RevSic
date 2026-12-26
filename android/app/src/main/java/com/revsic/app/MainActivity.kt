@@ -1,6 +1,7 @@
 package com.revsic.app
 
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -21,8 +22,23 @@ class MainActivity : ComponentActivity() {
         AnalysisViewModelFactory(this, LocalAudioAnalysisRepository(applicationContext, contentResolver))
     }
 
+    override fun onResume() {
+        super.onResume()
+        applyPreferredRefreshRate()
+    }
+
+    private fun applyPreferredRefreshRate() {
+        val supports120Hz = windowManager.defaultDisplay.supportedModes.any { it.refreshRate >= 119f }
+        val powerManager = getSystemService(PowerManager::class.java)
+        val shouldPrefer120Hz = supports120Hz && powerManager?.isPowerSaveMode == false
+        window.attributes = window.attributes.apply {
+            preferredRefreshRate = if (shouldPrefer120Hz) 120f else 0f
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyPreferredRefreshRate()
         themeMode = runCatching { AppThemeMode.valueOf(preferences.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }
             .getOrDefault(AppThemeMode.SYSTEM)
         soundEffectsEnabled = preferences.getBoolean("sound_effects_enabled", true)
