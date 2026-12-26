@@ -296,11 +296,13 @@ internal class StemPcmMixerEngine(
             return input.readUnsignedByte() or (input.readUnsignedByte() shl 8)
         }
 
-        private fun readU32(): Long =
-            input.readUnsignedByte().toLong() or
+        private fun readU32(offset: Long): Long {
+            input.seek(offset)
+            return input.readUnsignedByte().toLong() or
                 (input.readUnsignedByte().toLong() shl 8) or
                 (input.readUnsignedByte().toLong() shl 16) or
                 (input.readUnsignedByte().toLong() shl 24)
+        }
 
         fun close() = input.close()
     }
