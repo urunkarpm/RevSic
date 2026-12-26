@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -116,8 +119,8 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 IconButton(onClick = controller::togglePlayback) {
                     Icon(
-                        imageVector = if (controller.isPlaying) androidx.compose.material.icons.Icons.Default.Pause
-                            else androidx.compose.material.icons.Icons.Default.PlayArrow,
+                        imageVector = if (controller.isPlaying) Icons.Default.Pause
+                            else Icons.Default.PlayArrow,
                         contentDescription = if (controller.isPlaying) "Pause track" else "Play track",
                         tint = MaterialTheme.colorScheme.primary,
                     )
