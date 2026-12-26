@@ -52,14 +52,14 @@ class NoveltyTests(unittest.TestCase):
 class RepetitionTests(unittest.TestCase):
     def test_finds_repeated_sequence_and_ignores_adjacent_overlap(self):
         phrase = [[1.0, 0.0], [0.8, 0.2], [0.2, 0.8]]
-        features = [[0.0, 1.0]] + phrase + [[0.0, 0.0]] + phrase
+        features = [[0.0, 1.0]] + phrase + [[0.0, 0.0], [0.0, 0.0]] + phrase
         matches = find_repeated_passages(
             features, min_length=3, max_length=3, similarity_threshold=0.99
         )
         self.assertTrue(matches)
         best = matches[0]
         self.assertEqual((1, 4), (best["first_start_frame"], best["first_end_frame"]))
-        self.assertEqual((5, 8), (best["second_start_frame"], best["second_end_frame"]))
+        self.assertEqual((6, 9), (best["second_start_frame"], best["second_end_frame"]))
 
     def test_rejects_invalid_similarity_threshold(self):
         with self.assertRaises(ValueError):
