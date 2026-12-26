@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .features import build_energy_timeline, estimate_tempo_candidates
 from .insights import build_music_insights
+from .structure import detect_novelty_boundaries, find_repeated_passages
 
 PITCH_NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
 MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
@@ -249,6 +250,59 @@ def _cosine_similarity(left, right):
     return numerator / denominator if denominator > 1e-12 else 0.0
 
 
+
+def _arrangement_analysis(harmonic_fingerprint, sound_profile):
+    """Combine aligned five-second features into conservative arrangement clues."""
+    frame_count = min(len(harmonic_fingerprint), len(sound_profile), 512)
+    if frame_count < 5:
+        return [], []
+
+    vectors = []
+    for index in range(frame_count):
+        chroma = harmonic_fingerprint[index].get("chroma", [])
+        profile = sound_profile[index]
+        if len(chroma) != 12:
+            return [], []
+        vector = list(chroma) + [
+            profile.get("bass_share", 0.0),
+            profile.get("body_share", 0.0),
+            profile.get("presence_share", 0.0),
+            profile.get("air_share", 0.0),
+            profile.get("rhythmic_activity", 0.0),
+        ]
+        vectors.append(vector)
+
+    boundaries = detect_novelty_boundaries(
+        vectors, context_radius=2, minimum_distance=3,
+        minimum_novelty=0.16, max_boundaries=16,
+    )
+    repetitions = find_repeated_passages(
+        vectors, min_length=3, max_length=8,
+        similarity_threshold=0.94, minimum_gap=2, max_matches=8,
+    )
+    boundary_results = []
+    for item in boundaries:
+        frame = item["frame_index"]
+        if 0 < frame < frame_count:
+            boundary_results.append({
+                "time_seconds": harmonic_fingerprint[frame]["start_seconds"],
+                "novelty": item["novelty"],
+            })
+    repetition_results = []
+    for item in repetitions:
+        first_start, first_end = item["first_start_frame"], item["first_end_frame"]
+        second_start, second_end = item["second_start_frame"], item["second_end_frame"]
+        if (0 <= first_start < first_end <= frame_count
+                and 0 <= second_start < second_end <= frame_count):
+            repetition_results.append({
+                "first_start_seconds": harmonic_fingerprint[first_start]["start_seconds"],
+                "first_end_seconds": harmonic_fingerprint[first_end - 1]["end_seconds"],
+                "second_start_seconds": harmonic_fingerprint[second_start]["start_seconds"],
+                "second_end_seconds": harmonic_fingerprint[second_end - 1]["end_seconds"],
+                "similarity": item["similarity"],
+            })
+    return boundary_results, repetition_results
+
 def analyze_pcm(path, sample_rate, channels, filename):
     pcm = Path(path)
     if sample_rate <= 0 or channels <= 0 or not pcm.exists() or pcm.stat().st_size == 0:
@@ -263,6 +317,9 @@ def analyze_pcm(path, sample_rate, channels, filename):
     centroid, key = _spectral_features(pcm, sample_rate, channels, decoded_frames)
     sound_profile = _sound_profile_timeline(pcm, sample_rate, channels, decoded_frames, envelope)
     harmonic_fingerprint = _harmonic_fingerprint_timeline(pcm, sample_rate, channels, decoded_frames)
+    structure_boundaries, repeated_passages = _arrangement_analysis(
+        harmonic_fingerprint, sound_profile
+    )
     energy_timeline = build_energy_timeline(envelope)
     listening_insights = build_music_insights(
         energy_timeline, sound_profile, centroid, tempo, tempo_analysis["confidence"]
@@ -278,6 +335,8 @@ def analyze_pcm(path, sample_rate, channels, filename):
         "listening_insights": listening_insights,
         "sound_profile_timeline": sound_profile,
         "harmonic_fingerprint_timeline": harmonic_fingerprint,
+        "structure_boundaries": structure_boundaries,
+        "repeated_passages": repeated_passages,
         "key_estimate": key,
         "spectral": {"centroid_mean_hz": round(centroid, 2) if centroid is not None else None},
         "loudness": {"rms_dbfs": round(20 * math.log10(max(rms, 1e-9)), 2), "rms_mean": round(rms, 6)},
