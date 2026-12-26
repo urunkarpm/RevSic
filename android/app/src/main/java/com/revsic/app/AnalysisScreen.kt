@@ -231,7 +231,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
             exportError?.let { InlineNotice("Export failed: $it", isError = true) }
             state.activeJob?.let { job ->
                 AnalysisProgressCard(job = job, onCancel = viewModel::cancelAnalysis) {
-                    if (job.result != null) AnalysisResults(job.result, playbackController, onExport = exportAnalysis)
+                    if (job.result != null) AnalysisResults(job.result, playbackController, job.id, job.filename, playbackUri, onExport = exportAnalysis)
                     else InlineNotice("The local analysis completed without a readable result.", isError = true)
                 }
             }
@@ -365,6 +365,9 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
 private fun AnalysisResults(
     result: AnalysisResult,
     playbackController: TrackPlaybackController?,
+    analysisId: String,
+    filename: String,
+    sourceUri: Uri?,
     onExport: (AnalysisResult) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -374,6 +377,7 @@ private fun AnalysisResults(
             Text("Export analysis JSON")
         }
         IncrementalAnalysisDashboard(result, onPlayRange = { start, end -> playbackController?.playAt(start, end) })
+        StemStudioSection(analysisId = analysisId, filename = filename, sourceUri = sourceUri)
         Text(
             "These observations describe measurable changes in the finished mix. They do not identify exact instruments or prove where a verse, chorus or drop begins.",
             style = MaterialTheme.typography.bodySmall,
