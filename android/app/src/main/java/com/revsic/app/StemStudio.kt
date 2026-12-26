@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -20,6 +21,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -217,6 +219,12 @@ private fun StemMixerPanel(controller: StemMixerController, onPlaybackStarted: (
         Text("Pitch changes tone independently of speed. Reverse prepares local WAV copies; reverb is a device audio effect.",
             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         controller.playbackError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Text("Stem balance", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Adjust each part, then mute or solo it to compare what the separation retained.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         controller.stemNames.forEach { name ->
             StemChannelRow(
                 name = name,
@@ -242,7 +250,7 @@ private fun EffectSliderRow(
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
         Text(label, modifier = Modifier.size(width = 58.dp, height = 24.dp), style = MaterialTheme.typography.labelMedium)
-        Slider(value = value, onValueChange = onValue, valueRange = range, modifier = Modifier.weight(1f))
+        Slider(value = value, onValueChange = onValue, valueRange = range, modifier = Modifier.weight(1f).heightIn(min = 44.dp))
         Text(valueLabel, style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(width = 42.dp, height = 24.dp))
     }
@@ -268,12 +276,22 @@ private fun StemChannelRow(
             Box(Modifier.size(9.dp).clip(CircleShape).background(color))
             Text(stemDisplayName(name), modifier = Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = onMute) { Text(if (muted) "Unmute" else "Mute") }
-            TextButton(onClick = onSolo) { Text(if (solo) "Solo on" else "Solo") }
+            FilterChip(
+                selected = muted,
+                onClick = onMute,
+                modifier = Modifier.heightIn(min = 44.dp),
+                label = { Text(if (muted) "Muted" else "Mute") },
+            )
+            FilterChip(
+                selected = solo,
+                onClick = onSolo,
+                modifier = Modifier.heightIn(min = 44.dp),
+                label = { Text(if (solo) "Soloing" else "Solo") },
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Text("Level", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Slider(value = gain, onValueChange = onGain, modifier = Modifier.weight(1f))
+                Text("Level", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Slider(value = gain, onValueChange = onGain, modifier = Modifier.weight(1f).heightIn(min = 44.dp))
             Text("${(gain * 100).toInt()}%", style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
