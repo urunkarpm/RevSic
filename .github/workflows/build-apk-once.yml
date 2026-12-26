@@ -1,9 +1,7 @@
 name: RevSic one-off APK build
 
 on:
-  push:
-    branches:
-      - feat/music-intelligence-foundations
+  workflow_dispatch:
 
 permissions:
   contents: read
