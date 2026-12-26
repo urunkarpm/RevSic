@@ -170,7 +170,7 @@ class StemSeparationWorker(
     }
 
     override fun onStopped() {
-        runCatching { NativeEngine.cancel() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching { NativeEngine.cancel() }
         super.onStopped()
     }
 
