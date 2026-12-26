@@ -216,10 +216,13 @@ internal fun StemStudioSection(
 
 @Composable
 private fun StemMixerPanel(controller: StemMixerController, onPlaybackStarted: () -> Unit) {
-    LaunchedEffect(controller) {
-        while (true) {
+    // Poll only during active playback; paused mixers should not wake the UI every 120 ms.
+    // A ~30 fps playhead is smooth to read while avoiding unnecessary Compose invalidations.
+    LaunchedEffect(controller, controller.isPlaying) {
+        controller.refreshPosition()
+        while (controller.isPlaying) {
+            delay(33L)
             controller.refreshPosition()
-            delay(120)
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
