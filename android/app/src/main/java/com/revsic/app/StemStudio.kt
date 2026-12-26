@@ -115,7 +115,7 @@ internal fun StemStudioSection(
                 }
             }
             Text(
-                "Create local AI-separated stems, then mute, solo or rebalance vocals, drums, bass and the remaining instruments. First use downloads a verified 55 MB model; it stays on this device.",
+                "Create local AI-separated stems, then mute, solo or rebalance vocals, drums, bass, guitar, piano and the remaining instruments. First use downloads a verified model; it stays on this device.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             when {
@@ -394,14 +394,14 @@ private fun readStemManifest(file: File): StemManifest? = runCatching {
         for (index in 0 until array.length()) {
             val item = array.getJSONObject(index)
             val name = item.getString("name")
-            if (name in setOf("vocals", "drums", "bass", "other")) {
+            if (name in setOf("vocals", "drums", "bass", "guitar", "piano", "other")) {
                 val path = File(item.getString("path"))
                 require(path.isFile && path.length() > 44L)
                 add(StemTrackFile(name, path))
             }
         }
     }
-    require(stems.map { it.name }.toSet() == setOf("vocals", "drums", "bass", "other"))
+    require(stems.map { it.name }.toSet().containsAll(setOf("vocals", "drums", "bass", "other")))
     StemManifest(json.getString("id"), json.getDouble("duration_seconds"), stems)
 }.getOrNull()
 
@@ -409,6 +409,8 @@ private fun stemColor(name: String): Color = when (name) {
     "vocals" -> RevSicColors.cyan
     "drums" -> RevSicColors.coral
     "bass" -> RevSicColors.chartreuse
+    "guitar" -> RevSicColors.sonicBlue
+    "piano" -> RevSicColors.ivory
     else -> RevSicColors.sonicBlue
 }
 
