@@ -130,10 +130,34 @@ internal fun StemStudioSection(
                 work?.state == WorkInfo.State.RUNNING || work?.state == WorkInfo.State.ENQUEUED || work?.state == WorkInfo.State.BLOCKED -> {
                     val progress = work.progress.getFloat(StemSeparationWorker.KEY_PROGRESS, 0f)
                     val stage = work.progress.getString(StemSeparationWorker.KEY_STAGE) ?: "Preparing separation"
-                    Text(stage, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(stage, style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
+                        Text("${(progress.coerceIn(0f, 1f) * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                     Slider(value = progress.coerceIn(0f, 1f), onValueChange = {}, enabled = false)
-                    Text("This runs on your device. Longer tracks can take a while and use significant memory.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            "Runs locally; longer tracks need more time and memory.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = { WorkManager.getInstance(context).cancelUniqueWork(uniqueName) },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text("Cancel") }
+                    }
                 }
                 work?.state == WorkInfo.State.FAILED -> {
                     Text(work.outputData.getString(StemSeparationWorker.KEY_ERROR)
@@ -150,8 +174,15 @@ internal fun StemStudioSection(
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
                     }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Create stems") }
                 }
-                manifestError != null -> Text(manifestError.orEmpty(), color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall)
+                manifestError != null -> {
+                    Text(manifestError.orEmpty(), color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = { sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) } },
+                        enabled = sourceUri != null && engineSupported,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Create stems again") }
+                }
                 else -> {
                     if (sourceUri == null) {
                         Text("Relink the original audio file to create stems for this saved analysis.",
