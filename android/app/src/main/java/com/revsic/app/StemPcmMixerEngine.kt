@@ -83,9 +83,9 @@ internal class StemPcmMixerEngine(
     }
 
     fun seekTo(milliseconds: Long) {
-        pendingSeek = (milliseconds.coerceIn(0L, durationMs) * sampleRate / 1000L)
-        if (!playing) {
-            positionFrames = pendingSeek ?: 0L
+        synchronized(lock) {
+            pendingSeek = (milliseconds.coerceIn(0L, durationMs) * sampleRate / 1000L)
+            if (!playing) positionFrames = pendingSeek ?: 0L
         }
     }
 
@@ -135,10 +135,9 @@ internal class StemPcmMixerEngine(
                     Thread.sleep(8L)
                     continue
                 }
-                val seek = pendingSeek
+                val seek = synchronized(lock) { pendingSeek.also { pendingSeek = null } }
                 if (seek != null) {
                     cursor = seek
-                    pendingSeek = null
                     track.pause()
                     track.flush()
                     if (playing) track.play()
