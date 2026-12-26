@@ -26,6 +26,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -34,6 +36,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +54,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
@@ -60,6 +66,7 @@ import com.revsic.app.data.AnalysisResult
 fun AnalysisScreen(viewModel: AnalysisViewModel) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var selectedUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var selectedName by rememberSaveable { mutableStateOf<String?>(null) }
     var exportJson by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,11 +141,11 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
         Column(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = if (playbackController != null) 112.dp else 16.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
+            if (selectedTab == 0) {
             Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -251,49 +258,90 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text("Your library", style = MaterialTheme.typography.headlineSmall)
-                        Text(if (state.history.isEmpty()) "Your listening work, kept on this device."
-                            else state.history.size.toString() + " saved analyses",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text("LOCAL", style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                }
-                state.historyError?.let { InlineNotice(it, isError = true) }
-                if (state.history.isEmpty()) {
-                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("Your next deep listen starts here", style = MaterialTheme.typography.titleMedium)
-                            Text("Analysed tracks will appear here, ready to revisit whenever you need them.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else {
-                    state.history.forEach { job ->
-                        HistoryItem(job, onOpen = { viewModel.openAnalysis(job) },
-                            onDelete = { viewModel.deleteAnalysis(job.id) })
-                    }
-                }
-            }
             Spacer(modifier = Modifier.height(8.dp))
+            } else {
+                HistoryScreen(
+                    history = state.history,
+                    historyError = state.historyError,
+                    onOpen = { job -> viewModel.openAnalysis(job); selectedTab = 0 },
+                    onDelete = viewModel::deleteAnalysis,
+                )
+            }
         }
         if (playbackController != null && state.activeJob?.result != null) {
             Box(
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                    .padding(bottom = 76.dp),
             ) {
                 TrackPlaybackPanel(playbackController)
             }
         }
+        NavigationBar(
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+            containerColor = MaterialTheme.colorScheme.surface,
+        ) {
+            NavigationBarItem(
+                selected = selectedTab == 0,
+                onClick = { selectedTab = 0 },
+                icon = { androidx.compose.material3.Icon(Icons.Outlined.GraphicEq, contentDescription = null) },
+                label = { Text("Analyse") },
+            )
+            NavigationBarItem(
+                selected = selectedTab == 1,
+                onClick = { selectedTab = 1 },
+                icon = { androidx.compose.material3.Icon(Icons.Outlined.History, contentDescription = null) },
+                label = { Text("History") },
+            )
+        }
+        }
+    }
+}
+
+@Composable
+private fun HistoryScreen(
+    history: List<AnalysisJob>,
+    historyError: String?,
+    onOpen: (AnalysisJob) -> Unit,
+    onDelete: (String) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("History", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(
+                if (history.isEmpty()) "Your analysed tracks will be kept here on this device."
+                else "${history.size} saved ${if (history.size == 1) "analysis" else "analyses"}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        historyError?.let { InlineNotice(it, isError = true) }
+        if (history.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "When you analyse a song, it will appear here so you can return to its results.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            history.forEach { job ->
+                HistoryItem(job, onOpen = { onOpen(job) }, onDelete = { onDelete(job.id) })
+            }
         }
     }
 }
