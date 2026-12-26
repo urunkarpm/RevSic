@@ -4,6 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
+import android.app.ActivityManager
+import android.os.Build
+import android.os.StatFs
+import android.provider.OpenableColumns
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -62,9 +66,36 @@ class StemSeparationWorker(
                 setStage("Downloading separation model", fraction * 0.12f)
             }
 
+            check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                "Stem Studio currently requires Android 10 or later on this separation engine."
+            }
+            val activityManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+            val memory = ActivityManager.MemoryInfo().also(activityManager::getMemoryInfo)
+            check(memory.totalMem >= MIN_TOTAL_MEMORY_BYTES && memory.availMem >= MIN_AVAILABLE_MEMORY_BYTES) {
+                "This device needs more available memory to separate stems safely. Close a few apps and try again."
+            }
+            val sourceUri = Uri.parse(source)
+            val sourceSize = applicationContext.contentResolver.query(
+                sourceUri, arrayOf(OpenableColumns.SIZE), null, null, null,
+            )?.use { cursor ->
+                val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+                if (cursor.moveToFirst() && column >= 0 && !cursor.isNull(column)) cursor.getLong(column) else null
+            }
+            require(sourceSize == null || sourceSize in 1..MAX_SOURCE_BYTES) {
+                "Choose an audio file smaller than 50 MB for Stem Studio."
+            }
+
             setStage("Decoding original audio", 0.12f)
-            val decoded = LocalAudioDecoder(applicationContext.contentResolver)
-                .decode(Uri.parse(source), pcm16)
+            val decoded = LocalAudioDecoder(applicationContext.contentResolver).decode(sourceUri, pcm16)
+            val estimatedDiskBytes = (
+                decoded.durationSeconds * (
+                    44_100.0 * 2 * 4 +
+                    44_100.0 * 2 * 2 * 4
+                ) * DISK_HEADROOM_FACTOR
+            ).toLong() + DISK_FIXED_HEADROOM_BYTES
+            check(StatFs(applicationContext.filesDir.absolutePath).availableBytes >= estimatedDiskBytes) {
+                "There is not enough free storage for four separated audio files. Free up space and try again."
+            }
 
             setStage("Preparing audio for separation", 0.18f)
             pcm16ToFloat32(pcm16, rawFloat)
@@ -211,6 +242,11 @@ class StemSeparationWorker(
         private const val NOTIFICATION_ID = 4202
         private const val MANIFEST_NAME = "manifest.json"
         private const val WAV_HEADER_BYTES = 44L
+        private const val MIN_TOTAL_MEMORY_BYTES = 3L * 1024 * 1024 * 1024
+        private const val MIN_AVAILABLE_MEMORY_BYTES = 900L * 1024 * 1024
+        private const val MAX_SOURCE_BYTES = 50L * 1024 * 1024
+        private const val DISK_HEADROOM_FACTOR = 1.25
+        private const val DISK_FIXED_HEADROOM_BYTES = 64L * 1024 * 1024
     }
 }
 
