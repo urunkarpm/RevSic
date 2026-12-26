@@ -56,7 +56,7 @@ import com.revsic.app.data.SoundProfileWindow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private val dashboardTabs = listOf("Overview", "Energy", "Texture", "Patterns")
+private val dashboardTabs = listOf("Overview", "Track detail")
 
 @Composable
 internal fun IncrementalAnalysisDashboard(result: AnalysisResult) {
@@ -100,9 +100,7 @@ internal fun IncrementalAnalysisDashboard(result: AnalysisResult) {
         ) { tab ->
             when (tab) {
                 0 -> OverviewSection(result, narrative.overview, narrative.moments)
-                1 -> EnergySection(result.energyTimeline, narrative.moments)
-                2 -> TextureSection(result.soundProfileTimeline, narrative.moments)
-                else -> PatternsSection(result, matches)
+                else -> TrackDetailSection(result, matches)
             }
         }
 
@@ -234,72 +232,28 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
 }
 
 @Composable
-private fun EnergySection(
-    windows: List<EnergyWindow>,
-    moments: List<TrackMoment>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("How the track moves", style = MaterialTheme.typography.titleMedium)
-        EnergyTimelineCard(windows)
-        val energyMoments = moments.filter {
-            it.title == "A quieter stretch" || it.title == "A fuller stretch"
-        }
-        Text("Notable shifts", style = MaterialTheme.typography.titleMedium)
-        if (energyMoments.isEmpty()) {
-            DashboardCard {
-                Text(
-                    "The overall level stays within a fairly narrow range. There isn't a sustained rise or pull-back strong enough to call out.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            energyMoments.forEach { MomentCard(it) }
-        }
-        Text(
-            "The curve compares each passage with this track's own average. It is not a loudness rating across different songs.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun TextureSection(
-    windows: List<SoundProfileWindow>,
-    moments: List<TrackMoment>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("What makes up the sound", style = MaterialTheme.typography.titleMedium)
-        SoundBalanceCard(windows)
-        val textureMoments = moments.filterNot {
-            it.title == "A quieter stretch" || it.title == "A fuller stretch"
-        }
-        Text("Where the balance changes", style = MaterialTheme.typography.titleMedium)
-        if (textureMoments.isEmpty()) {
-            DashboardCard {
-                Text(
-                    "The broad frequency balance stays fairly consistent. RevSic hasn't found a sustained texture change worth highlighting.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else {
-            textureMoments.forEach { MomentCard(it) }
-        }
-        Text(
-            "Bass, body and presence describe broad frequency regions. They do not identify individual instruments or separate the mix into stems.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
-
-@Composable
-private fun PatternsSection(
+private fun TrackDetailSection(
     result: AnalysisResult,
     matches: List<PassageMatch>,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Patterns that return", style = MaterialTheme.typography.titleMedium)
+        Text("Energy & movement", style = MaterialTheme.typography.titleMedium)
+        EnergyTimelineCard(result.energyTimeline)
+        Text(
+            "The curve compares each passage with this track's own average, not loudness across different songs.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text("Sound texture", style = MaterialTheme.typography.titleMedium)
+        SoundBalanceCard(result.soundProfileTimeline)
+        Text(
+            "Bass, body, presence and air describe broad frequency regions, not individual instruments or separated stems.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Text("Returning patterns", style = MaterialTheme.typography.titleMedium)
         when {
             result.harmonicFingerprintTimeline.size < 3 || result.soundProfileTimeline.isEmpty() ->
                 DashboardCard {
@@ -310,12 +264,11 @@ private fun PatternsSection(
             }
             else -> matches.forEach { match -> PassageMatchCard(match, result.audio.durationSeconds) }
         }
-        Text("A similar measured texture is a listening clue, not proof of a repeated melody, loop or chorus.", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text("The pulse", style = MaterialTheme.typography.titleMedium)
-        TempoDetailCard(result)
-        Text("Musical key", style = MaterialTheme.typography.titleMedium)
-        KeyDetailCard(result)
+        Text(
+            "A similar measured texture is a listening clue, not proof of a repeated melody, loop or chorus.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -697,5 +650,3 @@ private fun DashboardCard(
 
 private fun formatDashboardTime(seconds: Double): String {
     val total = seconds.toInt().coerceAtLeast(0)
-    return "${total / 60}:${(total % 60).toString().padStart(2, '0')}"
-}
