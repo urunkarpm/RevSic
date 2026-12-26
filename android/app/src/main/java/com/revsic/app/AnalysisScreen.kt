@@ -73,6 +73,7 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.collect
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
 import com.revsic.app.data.AnalysisResult
