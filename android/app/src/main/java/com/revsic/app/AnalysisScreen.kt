@@ -5,7 +5,17 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -26,8 +37,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,10 +57,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.material.icons.Icons
@@ -98,6 +111,9 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
     }
 
     LaunchedEffect(Unit) { viewModel.refreshHistory() }
+    LaunchedEffect(viewModel) {
+        viewModel.soundEvents.collect { sound -> UiSoundEffects.play(context, sound) }
+    }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -212,12 +228,12 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) },
+                    OutlinedButton(onClick = { UiSoundEffects.play(context, UiSound.TAP); picker.launch(arrayOf("audio/*")) },
                         enabled = !state.isUploading && !activeJobRunning,
                         modifier = Modifier.fillMaxWidth()) {
                         Text(if (selectedName == null) "Choose audio file" else "Choose a different file")
                     }
-                    Button(onClick = { selectedUri?.let(viewModel::analyze) },
+                    Button(onClick = { UiSoundEffects.play(context, UiSound.TAP); selectedUri?.let(viewModel::analyze) },
                         enabled = canStartAnalysis,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                         shape = RoundedCornerShape(16.dp)) {
@@ -281,29 +297,104 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                 TrackPlaybackPanel(playbackController)
             }
         }
-        NavigationBar(
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
-            containerColor = MaterialTheme.colorScheme.surface,
+        Surface(
+            modifier = Modifier.align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 10.dp)
+                .shadow(18.dp, CircleShape),
+            shape = CircleShape,
+            color = RevSicColors.deepCarbon,
+            contentColor = RevSicColors.ivory,
         ) {
-            NavigationBarItem(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                icon = { androidx.compose.material3.Icon(Icons.Outlined.GraphicEq, contentDescription = null) },
-                label = { Text("Analyse") },
-            )
-            NavigationBarItem(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                icon = { androidx.compose.material3.Icon(Icons.Outlined.History, contentDescription = null) },
-                label = { Text("History") },
-            )
-            NavigationBarItem(
-                selected = selectedTab == 2,
-                onClick = { selectedTab = 2 },
-                icon = { androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = null) },
-                label = { Text("Settings") },
-            )
+            Row(
+                modifier = Modifier.padding(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RevSicNavigationItem(
+                    label = "Analyse",
+                    selected = selectedTab == 0,
+                    icon = { androidx.compose.material3.Icon(Icons.Outlined.GraphicEq, contentDescription = null) },
+                    onClick = {
+                        if (selectedTab != 0) UiSoundEffects.play(context, UiSound.TAP)
+                        selectedTab = 0
+                    },
+                )
+                RevSicNavigationItem(
+                    label = "History",
+                    selected = selectedTab == 1,
+                    icon = { androidx.compose.material3.Icon(Icons.Outlined.History, contentDescription = null) },
+                    onClick = {
+                        if (selectedTab != 1) UiSoundEffects.play(context, UiSound.TAP)
+                        selectedTab = 1
+                    },
+                )
+                RevSicNavigationItem(
+                    label = "Settings",
+                    selected = selectedTab == 2,
+                    icon = { androidx.compose.material3.Icon(Icons.Outlined.Settings, contentDescription = null) },
+                    onClick = {
+                        if (selectedTab != 2) UiSoundEffects.play(context, UiSound.TAP)
+                        selectedTab = 2
+                    },
+                )
+            }
         }
+        }
+    }
+}
+
+@Composable
+private fun RevSicNavigationItem(
+    label: String,
+    selected: Boolean,
+    icon: @Composable () -> Unit,
+    onClick: () -> Unit,
+) {
+    val itemWidth by animateDpAsState(
+        targetValue = if (selected) 132.dp else 56.dp,
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "navigation-item-width",
+    )
+    val iconTint = if (selected) RevSicColors.carbon else RevSicColors.mutedSage
+    Row(
+        modifier = Modifier
+            .width(itemWidth)
+            .height(56.dp)
+            .clip(CircleShape)
+            .background(if (selected) RevSicColors.chartreuse else Color.Transparent)
+            .clickable(role = Role.Tab, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                this.selected = selected
+            }
+            .padding(horizontal = 15.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(
+            imageVector = when (label) {
+                "Analyse" -> Icons.Outlined.GraphicEq
+                "History" -> Icons.Outlined.History
+                else -> Icons.Outlined.Settings
+            },
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(22.dp),
+        )
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(tween(180, delayMillis = 60)) + expandHorizontally(tween(240)),
+            exit = fadeOut(tween(90)) + shrinkHorizontally(tween(180)),
+        ) {
+            Text(
+                text = label,
+                modifier = Modifier.padding(start = 9.dp),
+                color = RevSicColors.carbon,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+            )
         }
     }
 }
