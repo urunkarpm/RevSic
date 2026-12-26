@@ -46,6 +46,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -352,6 +353,7 @@ private fun EnergyTimelineCard(
             modifier = Modifier.fillMaxWidth().height(190.dp)
                 .semantics {
                     contentDescription = "Interactive track energy graph. Drag or tap to inspect passages. Use accessibility actions to move between passages."
+                    stateDescription = "Passage ${activeIndex + 1} of ${ordered.size}, ${formatDashboardTime(selected.startSeconds)} to ${formatDashboardTime(selected.endSeconds)}"
                     customActions = listOf(
                         CustomAccessibilityAction("Previous passage") {
                             selectedIndex = (selectedIndex - 1).coerceAtLeast(0)
