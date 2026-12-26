@@ -430,6 +430,8 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
                 val generated = withContext(Dispatchers.IO) {
                     stemFiles.mapValues { (_, file) -> StemWaveReverse.create(file) }
                 }
+                reverseFiles.values.forEach { it.delete() }
+                reverseFiles.clear()
                 reverseFiles.putAll(generated)
                 engine.replaceFiles(generated)
                 engine.seekTo((durationMs - oldPosition).coerceAtLeast(0L))
@@ -445,6 +447,10 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
             }
         } catch (error: Exception) {
             playbackError = error.message ?: "Reverse playback could not be prepared."
+            if (wasPlaying && !engine.isPlaying) {
+                runCatching { engine.play() }
+                isPlaying = engine.isPlaying
+            }
         } finally {
             reverseBusy = false
         }
