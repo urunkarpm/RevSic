@@ -60,6 +60,7 @@ class AnalysisViewModel(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                mutableSoundEvents.tryEmit(UiSound.FAILURE)
                 mutableState.update {
                     it.copy(
                         isUploading = false,
@@ -197,6 +198,7 @@ class AnalysisViewModel(
                     throw cancelled
                 } catch (error: AnalysisApiException) {
                     if (error.statusCode in 400..499 && error.statusCode !in RETRYABLE_CLIENT_STATUS_CODES) {
+                        mutableSoundEvents.tryEmit(UiSound.FAILURE)
                         savedStateHandle.remove<String>(ACTIVE_JOB_ID)
                         mutableState.update {
                             it.copy(isUploading = false, activeJob = null, error = error.message)
