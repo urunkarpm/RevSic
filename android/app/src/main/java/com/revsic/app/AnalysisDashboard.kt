@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -42,7 +43,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -157,8 +160,20 @@ private fun OverviewSection(
 
 @Composable
 private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
+    var showAllInsights by rememberSaveable(insights.size) { mutableStateOf(false) }
+    val orderedInsights = remember(insights) { insights.sortedByDescending { it.confidence } }
+    val visibleInsights = if (showAllInsights) orderedInsights else orderedInsights.take(2)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
+            if (orderedInsights.isNotEmpty()) {
+                Text(
+                    "${orderedInsights.size} listening clues · strongest first",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         if (insights.isEmpty()) {
             DashboardCard {
                 Text(
@@ -167,7 +182,7 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                 )
             }
         } else {
-            insights.forEach { insight ->
+            visibleInsights.forEachIndexed { index, insight ->
                 DashboardCard {
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
@@ -184,11 +199,18 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                                 "${formatDashboardTime(insight.startSeconds)}–${formatDashboardTime(insight.endSeconds)}"
                             } else null
                             if (time != null) {
-                                Text(time, style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary)
+                                Text(
+                                    time,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.secondary,
+                                )
                             }
                         }
-                        Text(insight.title, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            insight.title,
+                            style = if (index == 0) MaterialTheme.typography.titleMedium
+                                else MaterialTheme.typography.titleSmall,
+                        )
                         Text(insight.detail, style = MaterialTheme.typography.bodyMedium)
                         Text(
                             "Evidence strength · " + when {
@@ -200,6 +222,11 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            }
+            if (orderedInsights.size > 2) {
+                TextButton(onClick = { showAllInsights = !showAllInsights }) {
+                    Text(if (showAllInsights) "Show fewer clues" else "Show all ${orderedInsights.size} clues")
                 }
             }
         }
@@ -331,7 +358,19 @@ private fun EnergyTimelineCard(windows: List<EnergyWindow>) {
         val touchSlop = with(density) { 8.dp.toPx() }
         Canvas(
             modifier = Modifier.fillMaxWidth().height(166.dp)
-                .semantics { contentDescription = "Interactive track energy graph. Drag horizontally to inspect each passage." }
+                .semantics {
+                    contentDescription = "Interactive track energy graph. Drag or tap to inspect passages. Use accessibility actions to move between passages."
+                    customActions = listOf(
+                        CustomAccessibilityAction("Previous passage") {
+                            selectedIndex = (selectedIndex - 1).coerceAtLeast(0)
+                            true
+                        },
+                        CustomAccessibilityAction("Next passage") {
+                            selectedIndex = (selectedIndex + 1).coerceAtMost(ordered.lastIndex)
+                            true
+                        },
+                    )
+                }
                 .pointerInput(ordered, touchSlop) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
