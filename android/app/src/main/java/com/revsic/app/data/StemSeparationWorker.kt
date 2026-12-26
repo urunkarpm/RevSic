@@ -169,11 +169,6 @@ class StemSeparationWorker(
         }
     }
 
-    override fun onStopped() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching { NativeEngine.cancel() }
-        super.onStopped()
-    }
-
     private suspend fun setStage(stage: String, progress: Float) {
         setProgress(workDataOf(KEY_STAGE to stage, KEY_PROGRESS to progress.coerceIn(0f, 1f)))
     }
