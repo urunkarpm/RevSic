@@ -142,14 +142,14 @@ private fun OverviewSection(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SignalMiniCard(
                 title = "Tempo",
-                value = result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "Unclear",
-                note = if ((result.tempoConfidence ?: 0.0) < 0.25) "Low confidence" else "Estimate",
+                value = result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "Compare options",
+                note = if ((result.tempoConfidence ?: 0.0) < 0.25) "Several pulse readings" else "Estimated pulse", 
                 modifier = Modifier.weight(1f),
             )
             SignalMiniCard(
                 title = "Key",
-                value = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) "Unclear" else result.estimatedKey ?: "Unclear",
-                note = "Mix estimate",
+                value = if ((result.estimatedKeyConfidence ?: 0.0) < 0.12) "Explore harmony" else result.estimatedKey ?: "Explore harmony",
+                note = "Pitch-centre estimate", 
                 modifier = Modifier.weight(1f),
             )
         }
@@ -545,10 +545,10 @@ private fun TempoDetailCard(result: AnalysisResult) {
     DashboardCard {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "No reliable reading",
+                result.tempoBpm?.let { "${it.roundToInt()} BPM" } ?: "No single pulse stands out", 
                 style = MaterialTheme.typography.headlineSmall,
             )
-            ConfidenceMeter(confidence, if (confidence < 0.25) "Weak evidence" else "Confidence")
+            ConfidenceMeter(confidence, if (confidence < 0.25) "Compare pulse candidates" else "Estimate strength")
             if (candidates.isNotEmpty()) {
                 Text("Other plausible readings: ${candidates.joinToString(" · ") { "${it.bpm.roundToInt()} BPM" }}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
