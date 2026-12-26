@@ -25,8 +25,8 @@ class StemWaveReverseTest {
                 assertArrayEquals("WAVE".toByteArray(), header.copyOfRange(8, 12))
                 val bytes = ByteArray(8)
                 file.readFully(bytes)
-                val actual = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-                    .asShortBuffer().let { buffer -> ShortArray(buffer.remaining()).also(buffer::get) }
+                val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
+                val actual = ShortArray(buffer.remaining()) { buffer.get() }
                 assertArrayEquals(shortArrayOf(400, 300, 200, 100), actual)
             }
         } finally {
