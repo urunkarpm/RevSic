@@ -309,7 +309,7 @@ fun AnalysisScreen(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 20.dp, end = 20.dp, vertical = 8.dp)
+                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 8.dp)
                     .padding(bottom = 76.dp),
             ) {
                 TrackPlaybackPanel(playbackController)
