@@ -85,9 +85,8 @@ class StemSeparationWorker(
 
             setStage("Checking separation model", 0f)
             setForeground(foregroundInfo("Checking separation model"))
-            val model = StemModelStore(applicationContext).ensureModel { fraction ->
-                setStage("Downloading separation model", fraction * 0.12f)
-            }
+            val model = StemModelStore(applicationContext).readyModel()
+                ?: error("Download the separation model from Settings before creating stems.")
 
             setStage("Decoding original audio", 0.12f)
             val decoded = LocalAudioDecoder(applicationContext.contentResolver).decode(sourceUri, pcm16)
@@ -311,6 +310,60 @@ class StemSeparationWorker(
     }
 }
 
+/**
+ * Explicit, user-initiated model download. Keeping this separate from separation
+ * means the app can explain the download and show its progress in Settings.
+ */
+class StemModelDownloadWorker(
+    appContext: Context,
+    params: WorkerParameters,
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result {
+        return try {
+            setForeground(notification(0))
+            StemModelStore(applicationContext).ensureModel { fraction ->
+                val progress = (fraction * 100f).toInt().coerceIn(0, 100)
+                setProgress(workDataOf(KEY_PROGRESS to progress))
+                setForeground(notification(progress))
+            }
+            Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(workDataOf(KEY_ERROR to (error.message ?: "The model download failed.")))
+        }
+    }
+
+    private fun notification(progress: Int): ForegroundInfo {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "RevSic downloads", NotificationManager.IMPORTANCE_LOW),
+            )
+        }
+        val notification = NotificationCompat.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("Downloading RevSic separation model")
+            .setContentText("HTDemucs 6-stem model · ${progress}%")
+            .setProgress(100, progress, false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else ForegroundInfo(NOTIFICATION_ID, notification)
+    }
+
+    companion object {
+        const val KEY_PROGRESS = "model_download_progress"
+        const val KEY_ERROR = "model_download_error"
+        private const val CHANNEL_ID = "revsic-model-download"
+        private const val NOTIFICATION_ID = 4203
+    }
+}
+
 internal class StemModelStore(context: Context) {
     private val modelFile = File(context.filesDir, "models/$MODEL_FILENAME")
 
@@ -362,6 +415,10 @@ internal class StemModelStore(context: Context) {
         }
         }
     }
+
+    fun isModelReady(): Boolean = isValidModel(modelFile)
+
+    fun readyModel(): File? = modelFile.takeIf(::isValidModel)
 
     private fun isValidModel(file: File): Boolean =
         file.isFile && file.length() in 1..MAX_MODEL_BYTES && runCatching { sha256(file) == MODEL_SHA256 }.getOrDefault(false)
