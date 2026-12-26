@@ -156,11 +156,12 @@ internal class StemPcmMixerEngine(
                         val activeSolo = solo.values.any { it }
                         StemPcmMath.Input(
                             samples = pcmBuffers[index],
-                            gain = when {
-                                muted[source.name] == true -> 0f
-                                activeSolo && solo[source.name] != true -> 0f
-                                else -> gains[source.name] ?: 1f
-                            },
+                            gain = StemMixLogic.effectiveGain(
+                                gain = gains[source.name] ?: 1f,
+                                muted = muted[source.name] == true,
+                                solo = solo[source.name] == true,
+                                anySolo = activeSolo,
+                            ),
                         )
                     }
                 }
