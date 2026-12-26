@@ -381,6 +381,8 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
             engine.pause()
             isPlaying = false
         } else {
+            if (reverseEnabled && positionMs <= 0L) seekTo(durationMs)
+            else if (!reverseEnabled && positionMs >= durationMs) seekTo(0L)
             engine.play()
             isPlaying = true
         }
@@ -392,8 +394,9 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
     }
 
     fun seekTo(position: Long) {
-        engine.seekTo(position)
-        positionMs = position.coerceIn(0L, durationMs)
+        val target = position.coerceIn(0L, durationMs)
+        engine.seekTo(if (reverseEnabled) durationMs - target else target)
+        positionMs = target
     }
 
     fun setSpeed(value: Float) {
@@ -432,10 +435,10 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
                 engine.seekTo((durationMs - oldPosition).coerceAtLeast(0L))
             } else {
                 engine.replaceFiles(stemFiles)
-                engine.seekTo((durationMs - oldPosition).coerceAtLeast(0L))
+                engine.seekTo(oldPosition)
             }
             reverseEnabled = enabled
-            positionMs = (durationMs - oldPosition).coerceIn(0L, durationMs)
+            positionMs = oldPosition.coerceIn(0L, durationMs)
             if (wasPlaying) {
                 engine.play()
                 isPlaying = true
@@ -488,8 +491,10 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
     }
 
     fun refreshPosition() {
-        positionMs = engine.positionMs.coerceIn(0L, durationMs)
+        val rawPosition = engine.positionMs.coerceIn(0L, durationMs)
+        positionMs = if (reverseEnabled) durationMs - rawPosition else rawPosition
         isPlaying = engine.isPlaying
+        engine.failure?.let { playbackError = it }
     }
 
     fun release() {
