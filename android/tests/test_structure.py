@@ -14,6 +14,10 @@ class SimilarityTests(unittest.TestCase):
         self.assertAlmostEqual(1.0, cosine_similarity([1.0, 2.0], [2.0, 4.0]))
         with self.assertRaises(ValueError):
             cosine_similarity([1.0], [1.0, 2.0])
+        with self.assertRaises(ValueError):
+            cosine_similarity([True], [1.0])
+        with self.assertRaises(ValueError):
+            cosine_similarity("x", "x")
 
     def test_matrix_is_symmetric_and_bounded(self):
         matrix = build_self_similarity_matrix([[1, 0], [0, 1], [0, 0]])
@@ -21,6 +25,10 @@ class SimilarityTests(unittest.TestCase):
         self.assertEqual(matrix[0][1], matrix[1][0])
         self.assertEqual(0.0, matrix[2][2])
         self.assertTrue(all(-1.0 <= value <= 1.0 for row in matrix for value in row))
+
+    def test_rejects_oversized_feature_sets(self):
+        with self.assertRaises(ValueError):
+            build_self_similarity_matrix([[1.0]] * 513)
 
     def test_rejects_ragged_and_non_finite_features(self):
         for features in ([[1, 2], [1]], [[1, float("nan")]], [[True, 0]]):
