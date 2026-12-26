@@ -24,6 +24,19 @@ data class HarmonicFingerprintWindow(
     val chroma: List<Double>,
 )
 
+data class StructureBoundary(
+    val timeSeconds: Double,
+    val novelty: Double,
+)
+
+data class RepeatedPassage(
+    val firstStartSeconds: Double,
+    val firstEndSeconds: Double,
+    val secondStartSeconds: Double,
+    val secondEndSeconds: Double,
+    val similarity: Double,
+)
+
 data class ListeningInsight(
     val category: String,
     val title: String,
@@ -59,6 +72,8 @@ data class AnalysisResult(
     val soundProfileTimeline: List<SoundProfileWindow> = emptyList(),
     val harmonicFingerprintTimeline: List<HarmonicFingerprintWindow> = emptyList(),
     val listeningInsights: List<ListeningInsight> = emptyList(),
+    val structureBoundaries: List<StructureBoundary> = emptyList(),
+    val repeatedPassages: List<RepeatedPassage> = emptyList(),
 ) {
     /** Export only derived measurements; source audio is never included. */
     fun toEvaluationJson(): JSONObject = JSONObject()
@@ -98,6 +113,23 @@ data class AnalysisResult(
                     .put("presence_share", window.presenceShare)
                     .put("air_share", window.airShare)
                     .put("rhythmic_activity", window.rhythmicActivity))
+            }
+        })
+        .put("structure_boundaries", JSONArray().also { array ->
+            structureBoundaries.forEach { boundary ->
+                array.put(JSONObject()
+                    .put("time_seconds", boundary.timeSeconds)
+                    .put("novelty", boundary.novelty))
+            }
+        })
+        .put("repeated_passages", JSONArray().also { array ->
+            repeatedPassages.forEach { passage ->
+                array.put(JSONObject()
+                    .put("first_start_seconds", passage.firstStartSeconds)
+                    .put("first_end_seconds", passage.firstEndSeconds)
+                    .put("second_start_seconds", passage.secondStartSeconds)
+                    .put("second_end_seconds", passage.secondEndSeconds)
+                    .put("similarity", passage.similarity))
             }
         })
         .put("listening_insights", JSONArray().also { array ->
@@ -217,6 +249,34 @@ data class AnalysisResult(
                     ) add(HarmonicFingerprintWindow(start, end, chroma))
                 }
             }
+            val structureBoundaries = buildList {
+                val items = json.optJSONArray("structure_boundaries") ?: JSONArray()
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val time = item.optDouble("time_seconds", Double.NaN)
+                    val novelty = item.optDouble("novelty", Double.NaN)
+                    if (time.isFinite() && time in 0.0..duration &&
+                        novelty.isFinite() && novelty in 0.0..1.0
+                    ) add(StructureBoundary(time, novelty))
+                }
+            }.sortedBy { it.timeSeconds }
+            val repeatedPassages = buildList {
+                val items = json.optJSONArray("repeated_passages") ?: JSONArray()
+                for (index in 0 until items.length()) {
+                    val item = items.optJSONObject(index) ?: continue
+                    val firstStart = item.optDouble("first_start_seconds", Double.NaN)
+                    val firstEnd = item.optDouble("first_end_seconds", Double.NaN)
+                    val secondStart = item.optDouble("second_start_seconds", Double.NaN)
+                    val secondEnd = item.optDouble("second_end_seconds", Double.NaN)
+                    val similarity = item.optDouble("similarity", Double.NaN)
+                    if (firstStart.isFinite() && firstEnd.isFinite() &&
+                        secondStart.isFinite() && secondEnd.isFinite() &&
+                        firstStart >= 0.0 && firstStart < firstEnd && firstEnd <= duration &&
+                        secondStart >= 0.0 && secondStart < secondEnd && secondEnd <= duration &&
+                        similarity.isFinite() && similarity in 0.0..1.0
+                    ) add(RepeatedPassage(firstStart, firstEnd, secondStart, secondEnd, similarity))
+                }
+            }.take(12)
             val listeningInsights = buildList {
                 val items = json.optJSONArray("listening_insights") ?: JSONArray()
                 for (index in 0 until items.length()) {
@@ -251,6 +311,8 @@ data class AnalysisResult(
                 soundProfileTimeline = soundProfileTimeline,
                 harmonicFingerprintTimeline = harmonicFingerprintTimeline,
                 listeningInsights = listeningInsights,
+                structureBoundaries = structureBoundaries,
+                repeatedPassages = repeatedPassages,
             )
         }
     }
