@@ -88,7 +88,7 @@ private fun TempoStory(result: AnalysisResult) {
     val uncertain = confidence == null || confidence < 0.25
 
     StoryCard(
-        title = if (uncertain) "Pulse candidates to compare" else "The pulse", 
+        title = if (uncertain) "Pulse candidates to compare" else "The pulse",
         body = buildString {
             if (uncertain) {
                 append("RevSic's current best reading is ")
