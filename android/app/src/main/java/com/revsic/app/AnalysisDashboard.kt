@@ -161,13 +161,14 @@ private fun OverviewSection(
 @Composable
 private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
     var showAllInsights by rememberSaveable(insights.size) { mutableStateOf(false) }
-    val visibleInsights = if (showAllInsights) insights else insights.take(2)
+    val orderedInsights = remember(insights) { insights.sortedByDescending { it.confidence } }
+    val visibleInsights = if (showAllInsights) orderedInsights else orderedInsights.take(2)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("What RevSic hears", style = MaterialTheme.typography.titleMedium)
-            if (insights.isNotEmpty()) {
+            if (orderedInsights.isNotEmpty()) {
                 Text(
-                    "${insights.size} listening clues · strongest first",
+                    "${orderedInsights.size} listening clues · strongest first",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -223,9 +224,9 @@ private fun ListeningInsightsCard(insights: List<ListeningInsight>) {
                     }
                 }
             }
-            if (insights.size > 2) {
+            if (orderedInsights.size > 2) {
                 TextButton(onClick = { showAllInsights = !showAllInsights }) {
-                    Text(if (showAllInsights) "Show fewer clues" else "Show all ${insights.size} clues")
+                    Text(if (showAllInsights) "Show fewer clues" else "Show all ${orderedInsights.size} clues")
                 }
             }
         }
