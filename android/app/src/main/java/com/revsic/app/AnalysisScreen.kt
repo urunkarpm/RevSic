@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,7 +81,13 @@ import com.revsic.app.data.AnalysisJobStatus
 import com.revsic.app.data.AnalysisResult
 
 @Composable
-fun AnalysisScreen(viewModel: AnalysisViewModel) {
+fun AnalysisScreen(
+    viewModel: AnalysisViewModel,
+    themeMode: AppThemeMode,
+    soundEffectsEnabled: Boolean,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onSoundEffectsChange: (Boolean) -> Unit,
+) {
     val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
@@ -114,7 +122,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
 
     LaunchedEffect(Unit) { viewModel.refreshHistory() }
     LaunchedEffect(viewModel) {
-        viewModel.soundEvents.collect { sound -> UiSoundEffects.play(context, sound) }
+        viewModel.soundEvents.collect { sound -> if (soundEffectsEnabled) UiSoundEffects.play(context, sound) }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -230,7 +238,7 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    OutlinedButton(onClick = { UiSoundEffects.play(context, UiSound.TAP); picker.launch(arrayOf("audio/*")) },
+                    OutlinedButton(onClick = { if (soundEffectsEnabled) UiSoundEffects.play(context, UiSound.TAP); picker.launch(arrayOf("audio/*")) },
                         enabled = !state.isUploading && !activeJobRunning,
                         modifier = Modifier.fillMaxWidth()) {
                         Text(if (selectedName == null) "Choose audio file" else "Choose a different file")
@@ -286,7 +294,13 @@ fun AnalysisScreen(viewModel: AnalysisViewModel) {
                     onDelete = viewModel::deleteAnalysis,
                 )
             } else {
-                SettingsScreen()
+                SettingsScreen(
+                    historyCount = state.history.size,
+                    themeMode = themeMode,
+                    soundEffectsEnabled = soundEffectsEnabled,
+                    onThemeModeChange = onThemeModeChange,
+                    onSoundEffectsChange = onSoundEffectsChange,
+                )
             }
         }
         if (playbackController != null && state.activeJob?.result != null) {
@@ -403,16 +417,152 @@ private fun RevSicNavigationItem(
 }
 
 @Composable
-private fun SettingsScreen() {
+private fun SettingsScreen(
+    historyCount: Int,
+    themeMode: AppThemeMode,
+    soundEffectsEnabled: Boolean,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onSoundEffectsChange: (Boolean) -> Unit,
+) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(
+                "Make RevSic work the way you listen.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsGroup(title = "APPEARANCE", subtitle = "Carbon Pulse theme") {
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "Choose how RevSic looks. System follows your device setting.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                AppThemeMode.entries.forEach { mode ->
+                    FilterChip(
+                        selected = themeMode == mode,
+                        onClick = { onThemeModeChange(mode) },
+                        label = {
+                            Text(
+                                when (mode) {
+                                    AppThemeMode.SYSTEM -> "System"
+                                    AppThemeMode.DARK -> "Dark"
+                                    AppThemeMode.LIGHT -> "Light"
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        }
+
+        SettingsGroup(title = "SOUND & FEEDBACK", subtitle = "Small interface details") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Interface sounds", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Subtle tones for taps and analysis outcomes.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = soundEffectsEnabled,
+                    onCheckedChange = onSoundEffectsChange,
+                )
+            }
+        }
+
+        SettingsGroup(title = "ANALYSIS", subtitle = "Local-first by design") {
+            SettingsInfoRow("Processing", "On-device")
+            SettingsInfoRow("Audio handling", "Temporary PCM is cleaned up after processing")
+            SettingsInfoRow("History limit", "Up to 100 completed analyses")
+        }
+
+        SettingsGroup(title = "STORAGE & HISTORY", subtitle = "Your saved work") {
+            SettingsInfoRow("Saved analyses", historyCount.toString())
+            SettingsInfoRow("Storage location", "Private app storage")
+            Text(
+                "Manage individual entries from the History tab. Export a result from its analysis page before removing it.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+
+        SettingsGroup(title = "ABOUT REVSIC", subtitle = "Product information") {
+            SettingsInfoRow("Version", BuildConfig.VERSION_NAME)
+            SettingsInfoRow("Platform", "Android")
+            SettingsInfoRow("Design system", "Carbon Pulse")
+        }
+
         Text(
-            "Settings will be available here. We’ll shape this section together.",
-            style = MaterialTheme.typography.bodyMedium,
+            "More playback and analysis controls will appear here when they can be applied consistently across every supported audio format.",
+            modifier = Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+    }
+}
+
+@Composable
+private fun SettingsGroup(
+    title: String,
+    subtitle: String,
+    content: @Composable Column.() -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(subtitle, style = MaterialTheme.typography.titleMedium)
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsInfoRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Top,
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            value,
+            modifier = Modifier.widthIn(max = 190.dp),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
         )
     }
 }
