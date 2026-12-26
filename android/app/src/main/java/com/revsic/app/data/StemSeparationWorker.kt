@@ -18,6 +18,8 @@ import androidx.work.workDataOf
 import com.revsic.app.NativeEngine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -138,7 +140,7 @@ class StemSeparationWorker(
     }
 
     override fun onStopped() {
-        NativeEngine.cancel()
+        runCatching { NativeEngine.cancel() }
         super.onStopped()
     }
 
@@ -216,6 +218,7 @@ internal class StemModelStore(context: Context) {
     private val modelFile = File(context.filesDir, "models/$MODEL_FILENAME")
 
     suspend fun ensureModel(onProgress: suspend (Float) -> Unit): File = withContext(Dispatchers.IO) {
+        val coroutineContext = currentCoroutineContext()
         if (isValidModel(modelFile)) return@withContext modelFile
         modelFile.parentFile?.mkdirs()
         val partial = File(modelFile.parentFile, "$MODEL_FILENAME.download")
@@ -236,6 +239,7 @@ internal class StemModelStore(context: Context) {
                     val buffer = ByteArray(64 * 1024)
                     var copied = 0L
                     while (true) {
+                        coroutineContext.ensureActive()
                         val count = input.read(buffer)
                         if (count < 0) break
                         output.write(buffer, 0, count)
