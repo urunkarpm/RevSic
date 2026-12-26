@@ -159,7 +159,7 @@ internal fun PianoAccent() {
                                     }
                                     if (kotlin.math.abs(verticalTravel) <= swipeThreshold) {
                                         val x = change.position.x.coerceIn(0f, size.width - 1f)
-                                        val note = pianoMidiNote(x, size.width)
+                                        val note = pianoMidiNote(x, size.width.toFloat())
                                         if (note != previousNote) {
                                             previousNote = note
                                             scope.launch(Dispatchers.IO) { PianoNotePlayer.play(note) }
