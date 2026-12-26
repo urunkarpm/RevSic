@@ -364,8 +364,8 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
         if (isPlaying) {
             pause()
         } else {
-            if (durationMs > 0L && positionMs >= durationMs) seekTo(0L)
-            val target = positionMs
+            if (durationMs > 0L && positionMs >= durationMs) seekTo(if (reverseEnabled) durationMs else 0L)
+            val target = players[masterName]?.currentPosition ?: 0L
             players.values.forEach { player ->
                 if (kotlin.math.abs(player.currentPosition - target) > 80L) player.seekTo(target)
                 player.play()
@@ -489,7 +489,7 @@ internal class StemMixerController(context: Context, stems: List<StemTrackFile>)
         positionMs = if (reverseEnabled) (durationMs - rawPosition).coerceAtLeast(0L) else rawPosition
         if (master.isPlaying) {
             players.filterKeys { it != masterName }.values.forEach { player ->
-                if (kotlin.math.abs(player.currentPosition - positionMs) > 120L) player.seekTo(positionMs)
+                if (kotlin.math.abs(player.currentPosition - rawPosition) > 120L) player.seekTo(rawPosition)
             }
         }
     }
