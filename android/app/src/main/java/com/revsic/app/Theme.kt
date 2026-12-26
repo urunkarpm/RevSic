@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.isSystemInDarkTheme
 
+enum class AppThemeMode { SYSTEM, DARK, LIGHT }
+
 /**
  * Carbon Pulse: semantic colours for RevSic's music-first interface.
  * Keep chart identities stable even if Material component roles evolve.
@@ -91,9 +93,14 @@ private val CarbonPulseLight = lightColorScheme(
 
 @Composable
 internal fun RevSicTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     content: @Composable () -> Unit,
 ) {
+    val darkTheme = when (themeMode) {
+        AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+        AppThemeMode.DARK -> true
+        AppThemeMode.LIGHT -> false
+    }
     MaterialTheme(
         colorScheme = if (darkTheme) CarbonPulseDark else CarbonPulseLight,
         content = content,
