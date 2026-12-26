@@ -5,11 +5,10 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.app.ActivityManager
+import android.net.Uri
 import android.os.Build
 import android.os.StatFs
 import android.provider.OpenableColumns
-import android.net.Uri
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.Data
@@ -60,12 +59,6 @@ class StemSeparationWorker(
 
         return try {
             tempDir.mkdirs()
-            setStage("Checking separation model", 0f)
-            setForeground(foregroundInfo("Checking separation model"))
-            val model = StemModelStore(applicationContext).ensureModel { fraction ->
-                setStage("Downloading separation model", fraction * 0.12f)
-            }
-
             check(Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 "Stem Studio currently requires Android 10 or later on this separation engine."
             }
@@ -83,6 +76,12 @@ class StemSeparationWorker(
             }
             require(sourceSize == null || sourceSize in 1..MAX_SOURCE_BYTES) {
                 "Choose an audio file smaller than 50 MB for Stem Studio."
+            }
+
+            setStage("Checking separation model", 0f)
+            setForeground(foregroundInfo("Checking separation model"))
+            val model = StemModelStore(applicationContext).ensureModel { fraction ->
+                setStage("Downloading separation model", fraction * 0.12f)
             }
 
             setStage("Decoding original audio", 0.12f)
