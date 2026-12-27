@@ -46,6 +46,9 @@ jobs:
       - name: Test backend
         run: pytest -q
 
+      - name: Test DeFormer experiment diagnostics
+        run: PYTHONPATH=.. python -m unittest discover -s ../experiments/deformer/tests -v
+
   android:
     name: Android / DSP and unit tests
     runs-on: ubuntu-latest

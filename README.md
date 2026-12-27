@@ -19,6 +19,7 @@ See [AGENTS.md](./AGENTS.md), [CONTRIBUTING.md](./CONTRIBUTING.md), and [docs/AR
 ```text
 android/       Kotlin + Compose app and embedded Python DSP
 backend/       Python + FastAPI optional cloud analysis service
+experiments/   isolated model and inference feasibility experiments
 docs/          Architecture and product documentation
 AGENTS.md      Persistent project memory and working agreements
 ```
@@ -30,6 +31,10 @@ The Android app decodes audio using the device's media codecs, writes temporary 
 The local DSP path is a first implementation and is not numerically equivalent to the server's librosa analysis. Tempo hypotheses, beats and key are estimates from the mixed master. Ambiguous half-time/double-time cases are reported as competing candidates rather than a definitive BPM. The tempo score is not a probability. Tempo, beats and key are estimates from the mixed master, not a reconstruction of the original DAW session. Actual WAV, MP3, FLAC, M4A and OGG decoding depends on codecs available on the Android device.
 
 WorkManager persists local analysis jobs across activity and process recreation, subject to Android platform limits. Cancellation is cooperative while the embedded Python DSP call is running. The energy timeline reports measured RMS dynamics. Sound profiles compare low-end, body, upper-mid and high-frequency power shares plus short-term envelope activity across five-second passages. They describe broad mix characteristics; they do not isolate instruments, identify vocals, or prove musical sections.
+
+## Experimental DeFormer-S track
+
+RevSic includes an isolated desktop feasibility harness for the official 12-stem DeFormer-S model. It does not change the Android app or replace HTDemucs. See [experiments/deformer/README.md](./experiments/deformer/README.md) for setup, inference, diagnostics, attribution and the mobile-feasibility gate. DeFormer is CC BY-NC 4.0; this experiment is non-commercial and does not bundle upstream code or model weights.
 
 ## Optional cloud backend
 
