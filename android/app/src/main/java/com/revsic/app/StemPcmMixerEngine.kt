@@ -17,6 +17,7 @@ internal class StemPcmMixerEngine(
     stems: List<StemTrackFile>,
 ) {
     private val lock = Any()
+    private val sourceIoLock = Any()
     private var sources = stems.map { PcmStemSource(it.name, it.file) }
     private val gains = stems.associate { it.name to 1f }.toMutableMap()
     private val muted = stems.associate { it.name to false }.toMutableMap()
@@ -105,10 +106,7 @@ internal class StemPcmMixerEngine(
         playing = true
         track.play()
         if (writer?.isAlive != true) {
-            writer = Thread(::writeLoop, "RevSic-PcmMixer").apply {
-                priority = Thread.MAX_PRIORITY
-                start()
-            }
+            writer = Thread(::writeLoop, "RevSic-PcmMixer").apply { start() }
         }
     }
 
@@ -122,22 +120,25 @@ internal class StemPcmMixerEngine(
     /** Swap to pre-reversed WAVs while stopped; the transport remains sample-aligned. */
     fun replaceFiles(files: Map<String, File>) {
         pause()
-        synchronized(lock) {
-            val replacements = sources.map { source ->
-                val file = files[source.name] ?: source.file
-                PcmStemSource(source.name, file)
+        synchronized(sourceIoLock) {
+            synchronized(lock) {
+                val replacements = sources.map { source ->
+                    val file = files[source.name] ?: source.file
+                    PcmStemSource(source.name, file)
+                }
+                require(replacements.all { it.frameCount == totalFrames }) {
+                    "The reversed audio does not match the original duration."
+                }
+                sources.forEach(PcmStemSource::close)
+                sources = replacements
+                pendingSeek = null
+                track.flush()
             }
-            require(replacements.all { it.frameCount == totalFrames }) {
-                "The reversed audio does not match the original duration."
-            }
-            sources.forEach(PcmStemSource::close)
-            sources = replacements
-            pendingSeek = null
-            track.flush()
         }
     }
 
     private fun writeLoop() {
+        runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO) }
         val pcmBuffers = Array(sources.size) { ShortArray(BLOCK_FRAMES * CHANNELS) }
         val gainBuffers = FloatArray(sources.size)
         val mixed = ShortArray(BLOCK_FRAMES * CHANNELS)
@@ -175,18 +176,28 @@ internal class StemPcmMixerEngine(
                     continue
                 }
                 val frames = minOf(BLOCK_FRAMES.toLong(), totalFrames - cursor).toInt()
-                synchronized(lock) {
-                    val activeSolo = solo.values.any { it }
-                    sources.forEachIndexed { index, source ->
-                        source.read(cursor, frames, pcmBuffers[index])
-                        gainBuffers[index] = StemMixLogic.effectiveGain(
-                            gain = gains[source.name] ?: 1f,
-                            muted = muted[source.name] == true,
-                            solo = solo[source.name] == true,
-                            anySolo = activeSolo,
-                        )
+                val sourceSnapshot = synchronized(lock) { sources }
+                val readCompleted = synchronized(sourceIoLock) {
+                    val gainsReady = synchronized(lock) {
+                        if (sources !== sourceSnapshot) false else {
+                            val activeSolo = solo.values.any { it }
+                            sourceSnapshot.forEachIndexed { index, source ->
+                                gainBuffers[index] = StemMixLogic.effectiveGain(
+                                    gain = gains[source.name] ?: 1f,
+                                    muted = muted[source.name] == true,
+                                    solo = solo[source.name] == true,
+                                    anySolo = activeSolo,
+                                )
+                            }
+                            true
+                        }
                     }
+                    if (gainsReady) sourceSnapshot.forEachIndexed { index, source ->
+                        source.read(cursor, frames, pcmBuffers[index])
+                    }
+                    gainsReady
                 }
+                if (!readCompleted) continue
                 StemPcmMath.mix(pcmBuffers, gainBuffers, mixed, frames)
                 var offset = 0
                 val sampleCount = frames * CHANNELS
