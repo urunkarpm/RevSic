@@ -60,6 +60,10 @@ def main() -> int:
     source, sample_rate = read_audio(args.input)
     if source.ndim != 2 or source.shape[0] not in (1, 2) or source.shape[-1] < 1:
         raise SystemExit("Input must decode to non-empty mono or stereo audio.")
+    # The model is stereo-trained. Match the upstream Separator's mono policy
+    # explicitly so output shape checks and residual metrics use the same mix.
+    if source.shape[0] == 1:
+        source = source.repeat(2, 1)
 
     started = time.perf_counter()
     model = load_model(str(args.checkpoint), device=args.device)
