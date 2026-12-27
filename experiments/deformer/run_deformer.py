@@ -5,7 +5,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import resource
 import sys
 import time
 from pathlib import Path
@@ -65,11 +64,19 @@ def main() -> int:
     if source.shape[0] == 1:
         source = source.repeat(2, 1)
 
+    def sync_device() -> None:
+        # CUDA work is asynchronous; synchronize at timing boundaries so the
+        # benchmark measures completed inference rather than kernel submission.
+        if args.device == "cuda":
+            torch.cuda.synchronize()
+
     started = time.perf_counter()
     model = load_model(str(args.checkpoint), device=args.device)
     separator = Separator(model, overlap=args.overlap, batch_size=1)
+    sync_device()
     model_loaded = time.perf_counter()
     separated = separator.separate(source, sample_rate, stems=requested)
+    sync_device()
     finished = time.perf_counter()
 
     outputs: dict[str, np.ndarray] = {}
@@ -85,9 +92,19 @@ def main() -> int:
     report = measure_outputs(source.numpy(), outputs, sample_rate)
     elapsed = finished - started
     duration = report["duration_seconds"]
-    peak_rss_raw = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
-    # getrusage reports bytes on macOS and KiB on Linux and the BSDs.
-    peak_rss_bytes = peak_rss_raw if sys.platform == "darwin" else peak_rss_raw * 1024
+    peak_rss_raw = None
+    peak_rss_unit = None
+    peak_rss_bytes = None
+    try:
+        import resource
+
+        peak_rss_raw = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+        # getrusage reports bytes on macOS and KiB on Linux and the BSDs.
+        peak_rss_unit = "bytes" if sys.platform == "darwin" else "KiB"
+        peak_rss_bytes = peak_rss_raw if sys.platform == "darwin" else peak_rss_raw * 1024
+    except (ImportError, AttributeError, OSError):
+        # Keep the benchmark usable on platforms without the resource module.
+        pass
     report.update({
         "model": "DeFormer-S",
         "checkpoint": args.checkpoint.name,
@@ -99,7 +116,7 @@ def main() -> int:
         "total_seconds": round(elapsed, 3),
         "real_time_factor": round(elapsed / max(duration, 1e-9), 4),
         "peak_rss_raw": peak_rss_raw,
-        "peak_rss_raw_unit": "bytes" if sys.platform == "darwin" else "KiB",
+        "peak_rss_raw_unit": peak_rss_unit,
         "peak_rss_bytes": peak_rss_bytes,
         "peak_rss_platform": sys.platform,
         "torch_version": torch.__version__,
