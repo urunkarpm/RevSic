@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -178,7 +180,7 @@ fun AnalysisScreen(
         Column(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .then(if (selectedTab == 1) Modifier else Modifier.verticalScroll(rememberScrollState()))
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
             verticalArrangement = Arrangement.spacedBy(22.dp),
         ) {
@@ -641,46 +643,48 @@ private fun HistoryScreen(
     onOpen: (AnalysisJob) -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("History", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text(
-                if (history.isEmpty()) "Your analysed tracks will be kept here on this device."
-                else "${history.size} saved ${if (history.size == 1) "analysis" else "analyses"}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        item(key = "history-header") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("History", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    if (history.isEmpty()) "Your analysed tracks will be kept here on this device."
+                    else "${history.size} saved ${if (history.size == 1) "analysis" else "analyses"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        historyError?.let { InlineNotice(it, isError = true) }
+        if (historyError != null) {
+            item(key = "history-error") { InlineNotice(historyError, isError = true) }
+        }
         if (history.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            item(key = "history-empty") {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 ) {
-                    Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "When you analyse a song, it will appear here so you can return to its results.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "When you analyse a song, it will appear here so you can return to its results.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
-            history.forEach { job ->
+            items(history, key = { it.id }) { job ->
                 HistoryItem(job, onOpen = { onOpen(job) }, onDelete = { onDelete(job.id) })
             }
         }
     }
 }
-
 @Composable
 private fun WaveformAccent() {
     val bars = listOf(0.28f, 0.44f, 0.34f, 0.62f, 0.48f, 0.78f, 0.55f, 0.88f, 0.67f,
