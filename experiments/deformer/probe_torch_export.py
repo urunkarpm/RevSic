@@ -91,7 +91,7 @@ def main() -> int:
             "A passing numerical comparison on a zero input is only a smoke test; validate representative audio tensors before any integration.",
         ],
     }
-    (args.output / "export_probe.json").write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    (args.output / "export_probe.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     if not close:
         raise SystemExit("Exported output differs from eager PyTorch beyond the configured tolerances.")
