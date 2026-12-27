@@ -58,8 +58,9 @@ Valid slots: `drums`, `bass`, `vocals`, `piano`, `ac_guitar`, `e_guitar`, `wind`
 After the desktop inference baseline works, run the isolated export smoke test in the same official DeFormer environment:
 
 ```bash
-python experiments/deformer/probe_torch_export.py \\
-  --checkpoint /path/to/deformer_s.pt \\
+python experiments/deformer/probe_torch_export.py \
+  --checkpoint /path/to/deformer_s.pt \
+  --input /path/to/your-authorised-track.wav \
   --output /path/to/deformer-export-probe
 ```
 
