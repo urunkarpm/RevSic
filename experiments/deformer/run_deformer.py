@@ -59,6 +59,10 @@ def main() -> int:
     source, sample_rate = read_audio(args.input)
     if source.ndim != 2 or source.shape[0] not in (1, 2) or source.shape[-1] < 1:
         raise SystemExit("Input must decode to non-empty mono or stereo audio.")
+    if int(sample_rate) <= 0:
+        raise SystemExit(f"Decoder returned an invalid sample rate: {sample_rate}")
+    if not torch.isfinite(source).all():
+        raise SystemExit("Input audio contains NaN or infinite samples.")
     # The model is stereo-trained. Match the upstream Separator's mono policy
     # explicitly so output shape checks and residual metrics use the same mix.
     if source.shape[0] == 1:
@@ -75,18 +79,35 @@ def main() -> int:
     separator = Separator(model, overlap=args.overlap, batch_size=1)
     sync_device()
     model_loaded = time.perf_counter()
-    separated = separator.separate(source, sample_rate, stems=requested)
+    with torch.inference_mode():
+        separated = separator.separate(source, sample_rate, stems=requested)
     sync_device()
     finished = time.perf_counter()
 
+    returned = set(separated)
+    expected = set(requested)
+    missing = sorted(expected - returned)
+    unexpected = sorted(returned - expected)
+    if missing or unexpected:
+        raise RuntimeError(
+            f"Unexpected DeFormer stem set; missing={missing}, unexpected={unexpected}"
+        )
+
     outputs: dict[str, np.ndarray] = {}
-    for name, tensor in separated.items():
+    validated_tensors = {}
+    for name in requested:
+        tensor = separated[name]
         array = tensor.detach().float().cpu().numpy()
         if array.shape != tuple(source.shape):
             raise RuntimeError(f"{name} output shape {array.shape} does not match input {tuple(source.shape)}")
         if not np.isfinite(array).all():
             raise RuntimeError(f"{name} contains non-finite output samples")
         outputs[name] = array
+        validated_tensors[name] = tensor
+
+    # Write only after every requested stem has passed validation, avoiding a
+    # directory containing a misleading partial set when one output is invalid.
+    for name, tensor in validated_tensors.items():
         write_audio(args.output / f"{name}.wav", tensor, sample_rate, subtype="PCM_24")
 
     report = measure_outputs(source.numpy(), outputs, sample_rate)
