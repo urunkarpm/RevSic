@@ -280,11 +280,14 @@ private class PianoNotePlayer {
         audioTrack = track
         try {
             while (!released) {
-                synchronized(lock) {
+                val hasAudioBlock = synchronized(lock) {
                     while (!released && voices.none { it.active }) lock.wait()
-                    if (released) break
-                    renderBlockLocked()
+                    if (released) false else {
+                        renderBlockLocked()
+                        true
+                    }
                 }
+                if (!hasAudioBlock) break
                 if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
                 var offset = 0
                 while (offset < output.size && !released) {
