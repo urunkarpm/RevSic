@@ -411,6 +411,7 @@ internal class StemModelStore(context: Context) {
                 partial.copyTo(modelFile, overwrite = true)
                 partial.delete()
             }
+            synchronized(validationLock) { verifiedModelIdentity = modelIdentity(modelFile) }
             modelFile
         } catch (error: Exception) {
             partial.delete()
@@ -425,8 +426,19 @@ internal class StemModelStore(context: Context) {
 
     fun readyModel(): File? = modelFile.takeIf(::isValidModel)
 
-    private fun isValidModel(file: File): Boolean =
-        file.isFile && file.length() in 1..MAX_MODEL_BYTES && runCatching { sha256(file) == MODEL_SHA256 }.getOrDefault(false)
+    private fun isValidModel(file: File): Boolean {
+        if (!file.isFile || file.length() !in 1..MAX_MODEL_BYTES) return false
+        val identity = modelIdentity(file)
+        synchronized(validationLock) {
+            if (verifiedModelIdentity == identity) return true
+            val valid = runCatching { sha256(file) == MODEL_SHA256 }.getOrDefault(false)
+            if (valid) verifiedModelIdentity = identity
+            return valid
+        }
+    }
+
+    private fun modelIdentity(file: File): String =
+        "${file.absolutePath}:${file.length()}:${file.lastModified()}"
 
     private fun sha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
@@ -443,6 +455,8 @@ internal class StemModelStore(context: Context) {
 
     companion object {
         private val downloadMutex = Mutex()
+        private val validationLock = Any()
+        @Volatile private var verifiedModelIdentity: String? = null
         const val MODEL_VERSION = "htdemucs_6s-v4.1.0"
         private const val MODEL_FILENAME = "5c90dfd2.safetensors"
         private const val MODEL_URL = "https://huggingface.co/adefossez/HTDemucs-6s/resolve/3c5ee475be622df764938de97e4281a7b07ffa58/5c90dfd2.safetensors"

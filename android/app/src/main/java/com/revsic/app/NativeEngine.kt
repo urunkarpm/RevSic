@@ -1,5 +1,7 @@
 package com.revsic.app
 
+import java.io.File
+
 /**
  * Local Demucs v4 bridge. All calls that decode, prepare or separate audio
  * must run on a worker thread. The model is downloaded separately and passed
@@ -15,7 +17,7 @@ internal object NativeEngine {
     init { System.loadLibrary("sdengine_jni") }
 
     val sources = listOf("drums", "bass", "other", "vocals", "guitar", "piano")
-    @Volatile private var loadedModelPath: String? = null
+    @Volatile private var loadedModelIdentity: String? = null
 
     @JvmStatic private external fun nativeLoadModel(path: String): String
     @JvmStatic private external fun nativePrepareInput(
@@ -30,10 +32,12 @@ internal object NativeEngine {
     @JvmStatic private external fun nativeCancel()
 
     @Synchronized fun loadModel(path: String) {
-        if (loadedModelPath == path) return
+        val model = File(path)
+        val identity = "${model.absolutePath}:${model.length()}:${model.lastModified()}"
+        if (loadedModelIdentity == identity) return
         val error = nativeLoadModel(path)
         check(error.isEmpty()) { error }
-        loadedModelPath = path
+        loadedModelIdentity = identity
     }
 
     fun prepareInput(raw: String, sampleRate: Int, channels: Int, out: String,
