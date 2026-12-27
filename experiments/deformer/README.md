@@ -63,7 +63,7 @@ python experiments/deformer/probe_torch_export.py \\
   --output /path/to/deformer-export-probe
 ```
 
-This captures the official model's fixed segment shape, exports the underlying model with `torch.export`, compares exported and eager outputs, and records graph operator targets. The zero-input comparison is only a smoke test; repeat with representative audio tensors before drawing conclusions. The `.pt2` artifact and JSON report are local experiment outputs, not committed model assets.
+This uses the first four-second segment of an authorised 44.1 kHz mono/stereo file (mono is duplicated to stereo), exports the underlying fixed-shape model with `torch.export`, compares exported and eager outputs, and records graph operator targets. The input must already be at the model sample rate; resample it before running if needed. Omit `--input` only for a zero-input smoke test. The `.pt2` artifact and JSON report are local experiment outputs, not committed model assets.
 
 ## Next gate: mobile feasibility
 
