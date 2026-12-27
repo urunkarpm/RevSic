@@ -262,7 +262,7 @@ private class PianoNotePlayer {
     }
 
     private fun renderLoop() {
-        Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO)
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
         val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
         val format = AudioFormat.Builder().setSampleRate(PIANO_SAMPLE_RATE)
@@ -318,7 +318,7 @@ private class PianoNotePlayer {
                 if (voice.phase >= 2.0 * PI) voice.phase -= 2.0 * PI
                 voice.age++; if (voice.age >= NOTE_FRAMES) voice.active = false
             }
-            output[frame] = (mixed * 2_800.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            output[frame] = (mixed * 6_500.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
     }
 

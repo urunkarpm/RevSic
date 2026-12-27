@@ -31,7 +31,7 @@ def _fft(values):
             values[i], values[j] = values[j], values[i]
     length = 2
     while length <= size:
-        root = FFT_ROOTS[length]
+        root = FFT_ROOTS.get(length) or complex(math.cos(-2 * math.pi / length), math.sin(-2 * math.pi / length))
         half = length // 2
         for start in range(0, size, length):
             factor = 1.0 + 0.0j
@@ -160,7 +160,11 @@ def _tempo(envelope):
 
 
 def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope):
-    """Describe broad spectral balance and rhythmic activity in five-second passages."""
+    """Describe broad spectral balance and rhythmic activity in five-second passages.
+
+    Band values are relative shares of sampled spectral power, not source
+    separation. They must never be presented as proof of bass, vocals or drums.
+    """
     window_frames = sample_rate * 5
     size = FFT_SIZE
     step = max(1, sample_rate // 11025)
