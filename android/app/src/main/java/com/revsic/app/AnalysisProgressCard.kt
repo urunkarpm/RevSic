@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -68,10 +67,10 @@ internal fun AnalysisProgressCard(
     val stageIndex = analysisStageIndex(job.stage, job.status)
     val pulseAlpha = rememberAnalysisPulse(active && !reducedMotion)
 
-    Card(modifier = Modifier.fillMaxWidth()) {
+    RevSicGlassSurface(modifier = Modifier.fillMaxWidth()) {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),

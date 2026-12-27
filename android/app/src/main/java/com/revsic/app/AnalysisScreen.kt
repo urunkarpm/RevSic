@@ -181,18 +181,18 @@ fun AnalysisScreen(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
                 .then(if (selectedTab == 1) Modifier else Modifier.verticalScroll(rememberScrollState()))
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+                .padding(start = RevSicGrid.x3, end = RevSicGrid.x3, top = 16.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x3),
         ) {
             if (selectedTab == 0) {
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                         Image(
                             painter = painterResource(R.drawable.ic_revsic_mark),
                             contentDescription = "RevSic",
@@ -205,13 +205,12 @@ fun AnalysisScreen(
                 }
             }
 
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            RevSicGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x3),
+                    verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                             Text("Start with a track", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                             Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
@@ -219,7 +218,7 @@ fun AnalysisScreen(
                     }
                     PianoAccent()
                     if (selectedName != null) {
-                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface) {
                             Row(modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -257,13 +256,12 @@ fun AnalysisScreen(
             }
 
             if (state.isUploading) {
-                Card(modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Row(modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                RevSicGlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.padding(RevSicGrid.x2),
+                        horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
                         verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(25.dp), strokeWidth = 2.5.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                             Text("Preparing your analysis", style = MaterialTheme.typography.titleSmall)
                             Text("You can leave RevSic while the background job runs.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -309,8 +307,8 @@ fun AnalysisScreen(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 8.dp)
-                    .padding(bottom = 76.dp),
+                    .padding(start = RevSicGrid.x3, top = RevSicGrid.x1, end = RevSicGrid.x3, bottom = RevSicGrid.x1)
+                    .padding(bottom = 72.dp),
             ) {
                 TrackPlaybackPanel(playbackController)
             }
@@ -318,14 +316,14 @@ fun AnalysisScreen(
         Surface(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 10.dp),
+                .padding(bottom = RevSicGrid.x1),
             shape = CircleShape,
             color = RevSicColors.ivory,
             contentColor = RevSicColors.carbon,
         ) {
             Row(
-                modifier = Modifier.padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(RevSicGrid.x1),
+                horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RevSicNavigationItem(
@@ -389,7 +387,7 @@ private fun RevSicNavigationItem(
                 contentDescription = label
                 this.selected = selected
             }
-            .padding(horizontal = 15.dp),
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -594,14 +592,13 @@ private fun SettingsGroup(
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
-    Card(
+    RevSicGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(24.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
@@ -645,7 +642,7 @@ private fun HistoryScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
     ) {
         item(key = "history-header") {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -663,12 +660,11 @@ private fun HistoryScreen(
         }
         if (history.isEmpty()) {
             item(key = "history-empty") {
-                Card(
+                RevSicGlassSurface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    shape = RoundedCornerShape(24.dp),
                 ) {
-                    Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(RevSicGrid.x3), verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                         Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
                         Text(
                             "When you analyse a song, it will appear here so you can return to its results.",
@@ -714,7 +710,7 @@ private fun InlineNotice(message: String, isError: Boolean) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
         color = if (isError) MaterialTheme.colorScheme.errorContainer
             else MaterialTheme.colorScheme.surfaceContainer) {
-        Text(message, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
+        Text(message, modifier = Modifier.padding(RevSicGrid.x2), style = MaterialTheme.typography.bodyMedium,
             color = if (isError) MaterialTheme.colorScheme.onErrorContainer
                 else MaterialTheme.colorScheme.onSurface)
     }
@@ -722,14 +718,13 @@ private fun InlineNotice(message: String, isError: Boolean) {
 
 @Composable
 private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card(
+    RevSicGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(24.dp),
     ) {
         Column(
-            modifier = Modifier.padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -774,7 +769,7 @@ private fun AnalysisResults(
     onRelink: () -> Unit,
     onExport: (AnalysisResult) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
         if (playbackController == null) {
             InlineNotice(
@@ -810,8 +805,8 @@ private fun AnalysisResults(
 
 @Composable
 private fun MetricCard(label: String, value: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp),
+    RevSicGlassSurface(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x2),
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(value, style = MaterialTheme.typography.titleMedium)

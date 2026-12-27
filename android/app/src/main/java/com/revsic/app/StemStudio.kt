@@ -19,8 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -124,8 +122,8 @@ internal fun StemStudioSection(
     }
 
     StemStudioCard {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                 Surface(shape = CircleShape, color = RevSicColors.chartreuse.copy(alpha = 0.20f)) {
                     Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                         Text("S", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
@@ -366,14 +364,14 @@ private fun StemChannelRow(
 
 @Composable
 private fun StemStudioCard(content: @Composable () -> Unit) {
-    Card(
+    RevSicGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(24.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
-        }
+        Column(
+            Modifier.fillMaxWidth().padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1),
+        ) { content() }
     }
 }
 
