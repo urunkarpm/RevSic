@@ -123,7 +123,7 @@ def main() -> int:
             "Use --input with representative audio; without it, the zero-input run is only a smoke test.",
         ],
     }
-    (args.output / "export_probe.json").write_text(json.dumps(report, indent=2) + "\\n", encoding="utf-8")
+    (args.output / "export_probe.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2))
     if not close:
         raise SystemExit("Exported output differs from eager PyTorch beyond the configured tolerances.")
