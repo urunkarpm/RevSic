@@ -53,9 +53,21 @@ Valid slots: `drums`, `bass`, `vocals`, `piano`, `ac_guitar`, `e_guitar`, `wind`
 - It does not modify or delete the source track.
 - It does not integrate DeFormer into Stem Studio yet.
 
+## 4. Probe fixed-shape PyTorch export
+
+After the desktop inference baseline works, run the isolated export smoke test in the same official DeFormer environment:
+
+```bash
+python experiments/deformer/probe_torch_export.py \\
+  --checkpoint /path/to/deformer_s.pt \\
+  --output /path/to/deformer-export-probe
+```
+
+This captures the official model's fixed segment shape, exports the underlying model with `torch.export`, compares exported and eager outputs, and records graph operator targets. The zero-input comparison is only a smoke test; repeat with representative audio tensors before drawing conclusions. The `.pt2` artifact and JSON report are local experiment outputs, not committed model assets.
+
 ## Next gate: mobile feasibility
 
-Only after we have repeatable output and measurements should we attempt a fixed-shape `torch.export` / ExecuTorch XNNPACK prototype. Compare exported outputs numerically with eager PyTorch first, then benchmark on physical Android hardware. If key operators cannot be exported or the model exceeds realistic memory/thermal limits, keep this as an optional desktop experiment rather than shipping an unreliable Android mode.
+A successful `torch.export` is not ExecuTorch/XNNPACK compatibility. The next step is to test lowering against a pinned ExecuTorch version, inspect unsupported operators (especially STFT/iSTFT and attention-related operations), compare numerical output on representative audio, and then benchmark memory, sustained latency and thermal behaviour on physical Android hardware. If key operators cannot be exported or the model exceeds realistic limits, keep this as an optional desktop experiment rather than shipping an unreliable Android mode.
 
 ## Attribution
 
