@@ -85,7 +85,9 @@ def main() -> int:
     report = measure_outputs(source.numpy(), outputs, sample_rate)
     elapsed = finished - started
     duration = report["duration_seconds"]
-    peak_rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    peak_rss_raw = int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+    # getrusage reports bytes on macOS and KiB on Linux and the BSDs.
+    peak_rss_bytes = peak_rss_raw if sys.platform == "darwin" else peak_rss_raw * 1024
     report.update({
         "model": "DeFormer-S",
         "checkpoint": args.checkpoint.name,
@@ -96,7 +98,9 @@ def main() -> int:
         "separation_seconds": round(finished - model_loaded, 3),
         "total_seconds": round(elapsed, 3),
         "real_time_factor": round(elapsed / max(duration, 1e-9), 4),
-        "peak_rss_raw": int(peak_rss),
+        "peak_rss_raw": peak_rss_raw,
+        "peak_rss_raw_unit": "bytes" if sys.platform == "darwin" else "KiB",
+        "peak_rss_bytes": peak_rss_bytes,
         "peak_rss_platform": sys.platform,
         "torch_version": torch.__version__,
         "cuda_version": torch.version.cuda,
