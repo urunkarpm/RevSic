@@ -15,6 +15,7 @@ internal object NativeEngine {
     init { System.loadLibrary("sdengine_jni") }
 
     val sources = listOf("drums", "bass", "other", "vocals", "guitar", "piano")
+    @Volatile private var loadedModelPath: String? = null
 
     @JvmStatic private external fun nativeLoadModel(path: String): String
     @JvmStatic private external fun nativePrepareInput(
@@ -29,8 +30,10 @@ internal object NativeEngine {
     @JvmStatic private external fun nativeCancel()
 
     @Synchronized fun loadModel(path: String) {
+        if (loadedModelPath == path) return
         val error = nativeLoadModel(path)
         check(error.isEmpty()) { error }
+        loadedModelPath = path
     }
 
     fun prepareInput(raw: String, sampleRate: Int, channels: Int, out: String,

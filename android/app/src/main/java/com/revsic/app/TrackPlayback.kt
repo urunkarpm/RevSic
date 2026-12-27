@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +52,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
-import kotlinx.coroutines.delay
+import androidx.compose.runtime.withFrameNanos
 
 internal class TrackPlaybackController(context: Context, uri: Uri) {
     private val player = ExoPlayer.Builder(context.applicationContext).build()
@@ -135,11 +136,12 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
     LaunchedEffect(controller, controller.isPlaying) {
         controller.refreshPosition()
         while (controller.isPlaying) {
-            delay(33L)
+            withFrameNanos { }
             controller.refreshPosition()
         }
     }
     BoxWithConstraints(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+        val expandedWidth = maxWidth
         // One progress value drives width, height, shape and content. The old version
         // nested AnimatedVisibility's horizontal expansion inside an already animated
         // width, so the two layout animations fought and made the card bulge mid-open.
@@ -147,7 +149,7 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
         val panelWidth by playerTransition.animateDp(
             transitionSpec = { tween(durationMillis = 320, easing = FastOutSlowInEasing) },
             label = "original-player-width",
-        ) { isExpanded -> if (isExpanded) maxWidth else 56.dp }
+        ) { isExpanded -> if (isExpanded) expandedWidth else 56.dp }
         val panelHeight by playerTransition.animateDp(
             transitionSpec = { tween(durationMillis = 320, easing = FastOutSlowInEasing) },
             label = "original-player-height",
@@ -187,7 +189,7 @@ internal fun TrackPlaybackPanel(controller: TrackPlaybackController) {
                 // This prevents text and controls from reflowing on every animation frame.
                 Column(
                     modifier = Modifier
-                        .requiredWidth(maxWidth)
+                        .requiredWidth(expandedWidth)
                         .graphicsLayer { alpha = progress }
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(3.dp),
