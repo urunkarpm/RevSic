@@ -322,8 +322,12 @@ fun AnalysisScreen(
                 .navigationBarsPadding()
                 .padding(bottom = RevSicGrid.x1),
             shape = CircleShape,
-            color = RevSicColors.ivory,
+            color = RevSicColors.ivory.copy(alpha = 0.94f),
             contentColor = RevSicColors.carbon,
+            shadowElevation = 10.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, Color.White.copy(alpha = 0.52f),
+            ),
         ) {
             Row(
                 modifier = Modifier.padding(RevSicGrid.x1),
