@@ -1,6 +1,16 @@
 package com.revsic.app
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
@@ -105,4 +115,65 @@ internal fun RevSicTheme(
         colorScheme = if (darkTheme) CarbonPulseDark else CarbonPulseLight,
         content = content,
     )
+}
+
+
+/** Consistent 8dp spacing rhythm for the Carbon Pulse interface. */
+internal object RevSicGrid {
+    val x1 = 8.dp
+    val x2 = 16.dp
+    val x3 = 24.dp
+    val x4 = 32.dp
+    val x6 = 48.dp
+}
+
+/**
+ * Lightweight layered-glass panel. This deliberately uses translucent surface
+ * tints and edge highlights rather than runtime blur, keeping scrolling and
+ * animation inexpensive on mid-range Android devices.
+ */
+@Composable
+internal fun RevSicGlassSurface(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = Color.Transparent,
+        contentColor = scheme.onSurface,
+        shadowElevation = 6.dp,
+        border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.48f)),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            scheme.surfaceContainerHigh.copy(alpha = 0.82f),
+                            scheme.surfaceContainerLow.copy(alpha = 0.94f),
+                            scheme.surface.copy(alpha = 0.90f),
+                        ),
+                    ),
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.055f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.025f),
+                            ),
+                        ),
+                    ),
+                content = content,
+            )
+        }
+    }
 }

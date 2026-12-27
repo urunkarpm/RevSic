@@ -19,8 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -49,6 +47,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.revsic.app.data.StemSeparationScheduler
 import com.revsic.app.data.StemSeparationWorker
+import com.revsic.app.data.StemModelStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -73,6 +72,14 @@ internal fun StemStudioSection(
         .getWorkInfosForUniqueWorkFlow(uniqueName)
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val work = workInfos.firstOrNull()
+    val modelDownloadInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkFlow("revsic-stem-model-download")
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val modelDownloadWork = modelDownloadInfos.firstOrNull()
+    var modelReady by remember { mutableStateOf(false) }
+    LaunchedEffect(context, modelDownloadWork?.state) {
+        modelReady = withContext(Dispatchers.IO) { StemModelStore(context).isModelReady() }
+    }
     val engineSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     var manifest by remember(analysisId) { mutableStateOf<StemManifest?>(null) }
     var manifestError by remember { mutableStateOf<String?>(null) }
@@ -115,8 +122,8 @@ internal fun StemStudioSection(
     }
 
     StemStudioCard {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                 Surface(shape = CircleShape, color = RevSicColors.chartreuse.copy(alpha = 0.20f)) {
                     Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) {
                         Text("S", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
@@ -174,7 +181,7 @@ internal fun StemStudioSection(
                     Button(onClick = {
                         UiSoundEffects.play(context, UiSound.TAP)
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
-                    }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Try separation again") }
+                    }, enabled = sourceUri != null && engineSupported && modelReady, modifier = Modifier.fillMaxWidth()) { Text("Try separation again") }
                 }
                 work?.state == WorkInfo.State.CANCELLED -> {
                     Text("Separation was cancelled. Your original analysis is unchanged.",
@@ -182,25 +189,32 @@ internal fun StemStudioSection(
                     Button(onClick = {
                         UiSoundEffects.play(context, UiSound.TAP)
                         sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) }
-                    }, enabled = sourceUri != null && engineSupported, modifier = Modifier.fillMaxWidth()) { Text("Create stems") }
+                    }, enabled = sourceUri != null && engineSupported && modelReady, modifier = Modifier.fillMaxWidth()) { Text("Create stems") }
                 }
                 manifestError != null -> {
                     Text(manifestError.orEmpty(), color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall)
                     Button(
                         onClick = { UiSoundEffects.play(context, UiSound.TAP); sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) } },
-                        enabled = sourceUri != null && engineSupported,
+                        enabled = sourceUri != null && engineSupported && modelReady,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Create stems again") }
                 }
                 else -> {
+                    if (!modelReady) {
+                        Text(
+                            "Download the verified HTDemucs 6-stem model from Settings before creating stems. The model is saved on this device and can be reused offline.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     if (sourceUri == null) {
                         Text("Relink the original audio file to create stems for this saved analysis.",
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Button(
                         onClick = { sourceUri?.let { StemSeparationScheduler.enqueue(context, it, filename, analysisId) } },
-                        enabled = sourceUri != null && engineSupported,
+                        enabled = sourceUri != null && engineSupported && modelReady,
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text("Create stems on this device") }
                 }
@@ -350,14 +364,14 @@ private fun StemChannelRow(
 
 @Composable
 private fun StemStudioCard(content: @Composable () -> Unit) {
-    Card(
+    RevSicGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        shape = RoundedCornerShape(24.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            content()
-        }
+        Column(
+            Modifier.fillMaxWidth().padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1),
+        ) { content() }
     }
 }
 

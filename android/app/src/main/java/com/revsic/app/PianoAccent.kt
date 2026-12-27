@@ -3,6 +3,7 @@ package com.revsic.app
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Process
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -24,10 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,8 +41,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.pow
 import kotlin.math.sin
@@ -52,7 +51,10 @@ private const val FIRST_MIDI_NOTE = 60 // C4
 @Composable
 internal fun PianoAccent() {
     var expanded by remember { mutableIntStateOf(0) }
-    val scope = rememberCoroutineScope()
+    val pianoPlayer = remember { PianoNotePlayer() }
+    DisposableEffect(pianoPlayer) {
+        onDispose { pianoPlayer.release() }
+    }
     val density = LocalDensity.current
     val swipeThreshold = with(density) { 22.dp.toPx() }
     val barLevels = remember {
@@ -88,7 +90,7 @@ internal fun PianoAccent() {
                                     .toInt().coerceIn(0, 23) + FIRST_MIDI_NOTE
                                 if (note != lastNote) {
                                     lastNote = note
-                                    scope.launch(Dispatchers.IO) { PianoNotePlayer.play(note) }
+                                    pianoPlayer.play(note)
                                 }
                             }
                             change.consume()
@@ -96,7 +98,7 @@ internal fun PianoAccent() {
                         if (expanded == 0 && kotlin.math.abs(verticalTravel) <= swipeThreshold) {
                             val note = (start.x / size.width.coerceAtLeast(1) * 24)
                                 .toInt().coerceIn(0, 23) + FIRST_MIDI_NOTE
-                            scope.launch(Dispatchers.IO) { PianoNotePlayer.play(note) }
+                            pianoPlayer.play(note)
                         }
                     }
                 }
@@ -145,7 +147,13 @@ internal fun PianoAccent() {
                         .pointerInput(expanded, swipeThreshold) {
                             awaitEachGesture {
                                 val first = awaitPointerEvent().changes.first().position
-                                var previousNote = -1
+                                var previousNote = pianoMidiNote(
+                                    first.x.coerceIn(0f, size.width - 1f),
+                                    size.width.toFloat(),
+                                )
+                                // A simple tap must play too; previously the keyboard
+                                // only emitted notes after a move event.
+                                pianoPlayer.play(previousNote)
                                 var verticalTravel = 0f
                                 while (true) {
                                     val event = awaitPointerEvent()
@@ -162,7 +170,7 @@ internal fun PianoAccent() {
                                         val note = pianoMidiNote(x, size.width.toFloat())
                                         if (note != previousNote) {
                                             previousNote = note
-                                            scope.launch(Dispatchers.IO) { PianoNotePlayer.play(note) }
+                                            pianoPlayer.play(note)
                                         }
                                     }
                                     change.consume()
@@ -233,52 +241,95 @@ private fun pianoMidiNote(x: Float, width: Float): Int {
     return FIRST_MIDI_NOTE + octave * 12 + semitone
 }
 
-private object PianoNotePlayer {
+private class PianoNotePlayer {
+    private data class Voice(var active: Boolean = false, var phase: Double = 0.0, var phaseStep: Double = 0.0, var age: Int = 0)
+    private val lock = java.lang.Object()
+    private val voices = Array(MAX_VOICES) { Voice() }
+    private val output = ShortArray(BLOCK_FRAMES)
+    @Volatile private var released = false
+    @Volatile private var audioTrack: AudioTrack? = null
+    private val worker = Thread(::renderLoop, "RevSic-PianoAudio").apply { isDaemon = true; start() }
+
     fun play(midiNote: Int) {
-        val samples = createNote(midiNote)
-        val attributes = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-            .build()
-        val format = AudioFormat.Builder()
-            .setSampleRate(PIANO_SAMPLE_RATE)
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-            .build()
-        var track: AudioTrack? = null
-        try {
-            track = AudioTrack.Builder()
-                .setAudioAttributes(attributes)
-                .setAudioFormat(format)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .setBufferSizeInBytes(samples.size * Short.SIZE_BYTES)
-                .build()
-            if (track.state != AudioTrack.STATE_INITIALIZED) return
-            if (track.write(samples, 0, samples.size, AudioTrack.WRITE_BLOCKING) != samples.size) return
-            track.setVolume(0.55f)
-            track.play()
-            Thread.sleep(420)
-        } catch (_: Exception) {
-            // Instrument interaction is optional and must never interrupt analysis.
-        } finally {
-            runCatching { track?.pause() }
-            runCatching { track?.flush() }
-            runCatching { track?.release() }
+        if (released || midiNote !in 0..127) return
+        synchronized(lock) {
+            val voice = voices.firstOrNull { !it.active } ?: voices.maxByOrNull { it.age } ?: return
+            val frequency = 440.0 * 2.0.pow((midiNote - 69) / 12.0)
+            voice.active = true; voice.phase = 0.0
+            voice.phaseStep = 2.0 * PI * frequency / PIANO_SAMPLE_RATE
+            voice.age = 0; lock.notifyAll()
         }
     }
 
-    private fun createNote(midiNote: Int): ShortArray {
-        val duration = 0.42
-        val count = (PIANO_SAMPLE_RATE * duration).toInt()
-        val frequency = 440.0 * 2.0.pow((midiNote - 69) / 12.0)
-        return ShortArray(count) { index ->
-            val t = index.toDouble() / PIANO_SAMPLE_RATE
-            val envelope = (1.0 - kotlin.math.exp(-t * 9.0)) *
-                kotlin.math.exp(-t * 3.8) * (1.0 - index.toDouble() / count).coerceAtLeast(0.0)
-            val tone = sin(2.0 * PI * frequency * t) +
-                0.34 * sin(4.0 * PI * frequency * t) +
-                0.12 * sin(6.0 * PI * frequency * t)
-            (tone * envelope * 8_500.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+    private fun renderLoop() {
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_AUDIO) }
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build()
+        val format = AudioFormat.Builder().setSampleRate(PIANO_SAMPLE_RATE)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build()
+        val minimumBytes = AudioTrack.getMinBufferSize(PIANO_SAMPLE_RATE, AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT).coerceAtLeast(BLOCK_FRAMES * Short.SIZE_BYTES)
+        val track = runCatching {
+            AudioTrack.Builder().setAudioAttributes(attributes).setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+                .setBufferSizeInBytes(maxOf(minimumBytes, BLOCK_FRAMES * Short.SIZE_BYTES * 4)).build()
+        }.getOrNull()
+        if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+            track?.release(); synchronized(lock) { released = true; lock.notifyAll() }; return
+        }
+        audioTrack = track
+        try {
+            while (!released) {
+                val hasAudioBlock = synchronized(lock) {
+                    while (!released && voices.none { it.active }) lock.wait()
+                    if (released) false else {
+                        renderBlockLocked()
+                        true
+                    }
+                }
+                if (!hasAudioBlock) break
+                if (track.playState != AudioTrack.PLAYSTATE_PLAYING) track.play()
+                var offset = 0
+                while (offset < output.size && !released) {
+                    val written = track.write(output, offset, output.size - offset, AudioTrack.WRITE_BLOCKING)
+                    if (written < 0) throw IllegalStateException("Piano audio output failed ($written).")
+                    if (written == 0) break
+                    offset += written
+                }
+                if (synchronized(lock) { voices.none { it.active } }) { track.pause(); track.flush() }
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (_: Exception) {
+            // Optional piano feedback must never interrupt analysis or playback.
+        } finally {
+            runCatching { track.pause(); track.flush(); track.stop() }; runCatching { track.release() }; audioTrack = null
         }
     }
+
+    private fun renderBlockLocked() {
+        for (frame in output.indices) {
+            var mixed = 0.0
+            for (voice in voices) {
+                if (!voice.active) continue
+                val t = voice.age.toDouble() / PIANO_SAMPLE_RATE
+                val envelope = (1.0 - kotlin.math.exp(-t * 9.0)) * kotlin.math.exp(-t * 3.8) *
+                    (1.0 - voice.age.toDouble() / NOTE_FRAMES).coerceAtLeast(0.0)
+                mixed += (kotlin.math.sin(voice.phase) + 0.34 * kotlin.math.sin(voice.phase * 2.0) +
+                    0.12 * kotlin.math.sin(voice.phase * 3.0)) * envelope
+                voice.phase += voice.phaseStep
+                if (voice.phase >= 2.0 * PI) voice.phase -= 2.0 * PI
+                voice.age++; if (voice.age >= NOTE_FRAMES) voice.active = false
+            }
+            output[frame] = (mixed * 6_500.0).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+    }
+
+    fun release() {
+        if (released) return
+        released = true; synchronized(lock) { lock.notifyAll() }
+        runCatching { audioTrack?.stop() }; worker.interrupt(); runCatching { worker.join(600L) }
+    }
+
+    private companion object { const val MAX_VOICES = 8; const val BLOCK_FRAMES = 256; const val NOTE_FRAMES = (PIANO_SAMPLE_RATE * 0.42).toInt() }
 }

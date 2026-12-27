@@ -1,6 +1,7 @@
 package com.revsic.app
 
 import android.os.Bundle
+import android.content.pm.PackageManager
 import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -18,6 +19,7 @@ class MainActivity : ComponentActivity() {
     private val preferences by lazy { getSharedPreferences("revsic_preferences", MODE_PRIVATE) }
     private var themeMode by mutableStateOf(AppThemeMode.SYSTEM)
     private var soundEffectsEnabled by mutableStateOf(true)
+    private var firstRunComplete by mutableStateOf(false)
     private val viewModel: AnalysisViewModel by viewModels {
         AnalysisViewModelFactory(this, LocalAudioAnalysisRepository(applicationContext, contentResolver))
     }
@@ -58,10 +60,16 @@ class MainActivity : ComponentActivity() {
         themeMode = runCatching { AppThemeMode.valueOf(preferences.getString("theme_mode", "SYSTEM") ?: "SYSTEM") }
             .getOrDefault(AppThemeMode.SYSTEM)
         soundEffectsEnabled = preferences.getBoolean("sound_effects_enabled", true)
+        firstRunComplete = preferences.getBoolean("first_run_complete", false)
         setContent {
             RevSicTheme(themeMode = themeMode) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    AnalysisScreen(
+                    if (!firstRunComplete) {
+                        FirstRunScreen(onComplete = {
+                            preferences.edit().putBoolean("first_run_complete", true).apply()
+                            firstRunComplete = true
+                        })
+                    } else AnalysisScreen(
                         viewModel = viewModel,
                         themeMode = themeMode,
                         soundEffectsEnabled = soundEffectsEnabled,

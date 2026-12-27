@@ -28,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -36,8 +38,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -60,7 +60,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -76,6 +75,16 @@ import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Settings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.revsic.app.data.StemModelDownloadWorker
+import com.revsic.app.data.StemModelStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collect
 import com.revsic.app.data.AnalysisJob
 import com.revsic.app.data.AnalysisJobStatus
@@ -169,19 +178,19 @@ fun AnalysisScreen(
         Column(
             modifier = Modifier.fillMaxSize()
                 .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 112.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp),
+                .then(if (selectedTab == 1) Modifier else Modifier.verticalScroll(rememberScrollState()))
+                .padding(start = RevSicGrid.x3, end = RevSicGrid.x3, top = 16.dp, bottom = 112.dp),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x3),
         ) {
             if (selectedTab == 0) {
-            Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                        horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                         Image(
                             painter = painterResource(R.drawable.ic_revsic_mark),
                             contentDescription = "RevSic",
@@ -190,40 +199,34 @@ fun AnalysisScreen(
                         Text("RevSic", style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
                     }
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                        Row(modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                            Box(modifier = Modifier.size(7.dp)) {
-                                Canvas(Modifier.fillMaxSize()) { drawCircle(RevSicColors.chartreuse) }
-                            }
-                            Text("On-device", style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = FontWeight.SemiBold)
-                        }
-                    }
+
                 }
             }
 
-            Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(26.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(15.dp)) {
+            RevSicGlassSurface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp)) {
+                Column(modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x3),
+                    verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Start with a track", style = MaterialTheme.typography.labelMedium,
+                        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
+                            Text("NEW ANALYSIS", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
+                            Text("Analyse a track", style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    Text(
+                        "Explore pulse, energy and tonal character in your mix.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     PianoAccent()
                     if (selectedName != null) {
-                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+                        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface) {
-                            Row(modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                            Row(modifier = Modifier.padding(horizontal = RevSicGrid.x2, vertical = RevSicGrid.x1),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                                 Text("♪", color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.titleLarge)
                                 Text(selectedName.orEmpty(), modifier = Modifier.weight(1f),
@@ -246,7 +249,7 @@ fun AnalysisScreen(
                     }
                     Button(onClick = { UiSoundEffects.play(context, UiSound.TAP); selectedUri?.let(viewModel::analyze) },
                         enabled = canStartAnalysis,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(16.dp)) {
                         Text(if (state.isUploading) "Preparing analysis…" else "Analyse track")
                     }
@@ -257,13 +260,12 @@ fun AnalysisScreen(
             }
 
             if (state.isUploading) {
-                Card(modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                    Row(modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(13.dp),
+                RevSicGlassSurface(modifier = Modifier.fillMaxWidth()) {
+                    Row(modifier = Modifier.padding(RevSicGrid.x2),
+                        horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
                         verticalAlignment = Alignment.CenterVertically) {
                         CircularProgressIndicator(modifier = Modifier.size(25.dp), strokeWidth = 2.5.dp)
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                             Text("Preparing your analysis", style = MaterialTheme.typography.titleSmall)
                             Text("You can leave RevSic while the background job runs.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -309,8 +311,8 @@ fun AnalysisScreen(
                 modifier = Modifier.align(Alignment.BottomStart)
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(start = 20.dp, top = 8.dp, end = 20.dp, bottom = 8.dp)
-                    .padding(bottom = 76.dp),
+                    .padding(start = RevSicGrid.x3, top = RevSicGrid.x1, end = RevSicGrid.x3, bottom = RevSicGrid.x1)
+                    .padding(bottom = 72.dp),
             ) {
                 TrackPlaybackPanel(playbackController)
             }
@@ -318,15 +320,18 @@ fun AnalysisScreen(
         Surface(
             modifier = Modifier.align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 10.dp)
-                .shadow(18.dp, CircleShape),
+                .padding(bottom = RevSicGrid.x1),
             shape = CircleShape,
-            color = RevSicColors.ivory,
+            color = RevSicColors.ivory.copy(alpha = 0.94f),
             contentColor = RevSicColors.carbon,
+            shadowElevation = 10.dp,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp, Color.White.copy(alpha = 0.52f),
+            ),
         ) {
             Row(
-                modifier = Modifier.padding(6.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(RevSicGrid.x1),
+                horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RevSicNavigationItem(
@@ -390,7 +395,7 @@ private fun RevSicNavigationItem(
                 contentDescription = label
                 this.selected = selected
             }
-            .padding(horizontal = 15.dp),
+            .padding(horizontal = 16.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -407,7 +412,7 @@ private fun RevSicNavigationItem(
         ) {
             Text(
                 text = label,
-                modifier = Modifier.padding(start = 9.dp),
+                modifier = Modifier.padding(start = RevSicGrid.x1),
                 color = RevSicColors.carbon,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -425,11 +430,23 @@ private fun SettingsScreen(
     onThemeModeChange: (AppThemeMode) -> Unit,
     onSoundEffectsChange: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    val modelWorkInfos by WorkManager.getInstance(context)
+        .getWorkInfosForUniqueWorkFlow("revsic-stem-model-download")
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val modelWork = modelWorkInfos.firstOrNull()
+    var modelReady by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        modelReady = withContext(Dispatchers.IO) { StemModelStore(context).isModelReady() }
+    }
+    LaunchedEffect(modelWork?.state) {
+        if (modelWork?.state == WorkInfo.State.SUCCEEDED) modelReady = true
+    }
     Column(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
             Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text(
                 "Make RevSic work the way you listen.",
@@ -473,7 +490,7 @@ private fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                     Text("Interface sounds", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Subtle tones for taps and analysis outcomes.",
@@ -485,6 +502,63 @@ private fun SettingsScreen(
                     checked = soundEffectsEnabled,
                     onCheckedChange = onSoundEffectsChange,
                 )
+            }
+        }
+
+        SettingsGroup(title = "STEM SEPARATION MODEL", subtitle = "Download once, use offline") {
+            Text("HTDemucs 6-stem model", style = MaterialTheme.typography.titleSmall)
+            Text(
+                "This verified model is used to estimate vocals, drums, bass, guitar, piano and other parts from your selected mix. The download stays in RevSic's private app storage; your music is not uploaded.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            when {
+                modelReady -> {
+                    SettingsInfoRow("Model", StemModelStore.MODEL_VERSION)
+                    Text("Ready for offline separation.", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary)
+                }
+                modelWork?.state == WorkInfo.State.RUNNING ||
+                    modelWork?.state == WorkInfo.State.ENQUEUED ||
+                    modelWork?.state == WorkInfo.State.BLOCKED -> {
+                    val progress = modelWork.progress.getInt(StemModelDownloadWorker.KEY_PROGRESS, 0)
+                    Text("Downloading model · $progress%", style = MaterialTheme.typography.labelMedium)
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { progress.coerceIn(0, 100) / 100f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        onClick = { WorkManager.getInstance(context).cancelUniqueWork("revsic-stem-model-download") },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Cancel download") }
+                }
+                else -> {
+                    if (modelWork?.state == WorkInfo.State.FAILED) {
+                        Text(
+                            modelWork.outputData.getString(StemModelDownloadWorker.KEY_ERROR)
+                                ?: "The model download failed. Check your connection and try again.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            val request = OneTimeWorkRequestBuilder<StemModelDownloadWorker>()
+                                .setConstraints(
+                                    Constraints.Builder()
+                                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                                        .build(),
+                                )
+                                .build()
+                            WorkManager.getInstance(context).enqueueUniqueWork(
+                                "revsic-stem-model-download",
+                                ExistingWorkPolicy.KEEP,
+                                request,
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (modelWork?.state == WorkInfo.State.FAILED) "Retry model download" else "Download model") }
+                }
             }
         }
 
@@ -512,7 +586,7 @@ private fun SettingsScreen(
 
         Text(
             "More playback and analysis controls will appear here when they can be applied consistently across every supported audio format.",
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = RevSicGrid.x1),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -526,16 +600,15 @@ private fun SettingsGroup(
     subtitle: String,
     content: @Composable () -> Unit,
 ) {
-    Card(
+    RevSicGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(24.dp),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.labelMedium,
@@ -575,46 +648,47 @@ private fun HistoryScreen(
     onOpen: (AnalysisJob) -> Unit,
     onDelete: (String) -> Unit,
 ) {
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("History", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-            Text(
-                if (history.isEmpty()) "Your analysed tracks will be kept here on this device."
-                else "${history.size} saved ${if (history.size == 1) "analysis" else "analyses"}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        item(key = "history-header") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("History", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+                Text(
+                    if (history.isEmpty()) "Your analysed tracks will be kept here on this device."
+                    else "${history.size} saved ${if (history.size == 1) "analysis" else "analyses"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        historyError?.let { InlineNotice(it, isError = true) }
+        if (historyError != null) {
+            item(key = "history-error") { InlineNotice(historyError, isError = true) }
+        }
         if (history.isEmpty()) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+            item(key = "history-empty") {
+                RevSicGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(24.dp),
                 ) {
-                    Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "When you analyse a song, it will appear here so you can return to its results.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Column(Modifier.fillMaxWidth().padding(RevSicGrid.x3), verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
+                        Text("No analysed tracks yet", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "When you analyse a song, it will appear here so you can return to its results.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         } else {
-            history.forEach { job ->
+            items(history, key = { it.id }) { job ->
                 HistoryItem(job, onOpen = { onOpen(job) }, onDelete = { onDelete(job.id) })
             }
         }
     }
 }
-
 @Composable
 private fun WaveformAccent() {
     val bars = listOf(0.28f, 0.44f, 0.34f, 0.62f, 0.48f, 0.78f, 0.55f, 0.88f, 0.67f,
@@ -644,7 +718,7 @@ private fun InlineNotice(message: String, isError: Boolean) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
         color = if (isError) MaterialTheme.colorScheme.errorContainer
             else MaterialTheme.colorScheme.surfaceContainer) {
-        Text(message, modifier = Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium,
+        Text(message, modifier = Modifier.padding(RevSicGrid.x2), style = MaterialTheme.typography.bodyMedium,
             color = if (isError) MaterialTheme.colorScheme.onErrorContainer
                 else MaterialTheme.colorScheme.onSurface)
     }
@@ -652,14 +726,13 @@ private fun InlineNotice(message: String, isError: Boolean) {
 
 @Composable
 private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Unit) {
-    Card(
+    RevSicGlassSurface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(24.dp),
     ) {
         Column(
-            modifier = Modifier.padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(RevSicGrid.x2),
+            verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -675,7 +748,7 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Text(
                         job.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = RevSicGrid.x1, vertical = RevSicGrid.x1),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -704,7 +777,7 @@ private fun AnalysisResults(
     onRelink: () -> Unit,
     onExport: (AnalysisResult) -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2)) {
         Text("Your track, explained", style = MaterialTheme.typography.headlineSmall)
         if (playbackController == null) {
             InlineNotice(
@@ -740,8 +813,8 @@ private fun AnalysisResults(
 
 @Composable
 private fun MetricCard(label: String, value: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp),
+    RevSicGlassSurface(modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x2),
             horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
             Text(value, style = MaterialTheme.typography.titleMedium)

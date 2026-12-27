@@ -11,6 +11,9 @@ from .insights import build_music_insights
 from .structure import detect_novelty_boundaries, find_repeated_passages
 
 PITCH_NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+FFT_SIZE = 2048
+HANN_WINDOW = tuple(0.5 - 0.5 * math.cos(2 * math.pi * i / (FFT_SIZE - 1)) for i in range(FFT_SIZE))
+FFT_ROOTS = {length: complex(math.cos(-2 * math.pi / length), math.sin(-2 * math.pi / length)) for length in (2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048)}
 MAJOR = (6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88)
 MINOR = (6.33, 2.68, 3.52, 5.38, 2.60, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17)
 
@@ -28,7 +31,7 @@ def _fft(values):
             values[i], values[j] = values[j], values[i]
     length = 2
     while length <= size:
-        root = complex(math.cos(-2 * math.pi / length), math.sin(-2 * math.pi / length))
+        root = FFT_ROOTS.get(length) or complex(math.cos(-2 * math.pi / length), math.sin(-2 * math.pi / length))
         half = length // 2
         for start in range(0, size, length):
             factor = 1.0 + 0.0j
@@ -68,11 +71,10 @@ def _estimate_key(chroma):
     return {"label": label, "confidence": round(confidence, 3)}
 
 
-def _mono_window(path, start_frame, sample_rate, channels, size=2048):
+def _mono_window(source, start_frame, sample_rate, channels, size=2048):
     step = max(1, sample_rate // 11025)
-    with path.open("rb") as source:
-        source.seek(start_frame * channels * 2)
-        raw = source.read(size * step * channels * 2)
+    source.seek(start_frame * channels * 2)
+    raw = source.read(size * step * channels * 2)
     samples = array.array("h")
     samples.frombytes(raw[:len(raw) - len(raw) % (channels * 2)])
     if sys.byteorder != "little":
@@ -88,32 +90,33 @@ def _mono_window(path, start_frame, sample_rate, channels, size=2048):
     return values
 
 
+def _windowed_spectrum(signal):
+    return _fft([complex(sample * HANN_WINDOW[index], 0) for index, sample in enumerate(signal)])
+
+
 def _spectral_features(path, sample_rate, channels, total_frames):
-    size = 2048
+    size = FFT_SIZE
     step = max(1, sample_rate // 11025)
     effective_rate = sample_rate / step
     chroma = [0.0] * 12
     centroids = []
-    for start in range(0, total_frames, sample_rate * 2):
-        if len(centroids) >= 120:
-            break
-        signal = _mono_window(path, start, sample_rate, channels, size)
-        values = [
-            complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
-            for i, x in enumerate(signal)
-        ]
-        spectrum = _fft(values)
-        weighted = magnitude_sum = 0.0
-        for index in range(1, size // 2):
-            magnitude = abs(spectrum[index])
-            frequency = index * effective_rate / size
-            weighted += frequency * magnitude
-            magnitude_sum += magnitude
-            if 55 <= frequency <= 2000:
-                midi = round(69 + 12 * math.log2(frequency / 440))
-                chroma[midi % 12] += magnitude
-        if magnitude_sum > 1e-12:
-            centroids.append(weighted / magnitude_sum)
+    with path.open("rb") as source:
+        for start in range(0, total_frames, sample_rate * 2):
+            if len(centroids) >= 120:
+                break
+            signal = _mono_window(source, start, sample_rate, channels, size)
+            spectrum = _windowed_spectrum(signal)
+            weighted = magnitude_sum = 0.0
+            for index in range(1, size // 2):
+                magnitude = abs(spectrum[index])
+                frequency = index * effective_rate / size
+                weighted += frequency * magnitude
+                magnitude_sum += magnitude
+                if 55 <= frequency <= 2000:
+                    midi = round(69 + 12 * math.log2(frequency / 440))
+                    chroma[midi % 12] += magnitude
+            if magnitude_sum > 1e-12:
+                centroids.append(weighted / magnitude_sum)
     centroid = sum(centroids) / len(centroids) if centroids else None
     return centroid, _estimate_key(chroma)
 
@@ -163,84 +166,69 @@ def _sound_profile_timeline(path, sample_rate, channels, total_frames, envelope)
     separation. They must never be presented as proof of bass, vocals or drums.
     """
     window_frames = sample_rate * 5
-    size = 2048
+    size = FFT_SIZE
     step = max(1, sample_rate // 11025)
     effective_rate = sample_rate / step
     profiles = []
-    for segment_start in range(0, total_frames, window_frames):
-        segment_end = min(total_frames, segment_start + window_frames)
-        band_power = [0.0, 0.0, 0.0, 0.0]
-        for start in range(segment_start, segment_end, sample_rate):
-            signal = _mono_window(path, start, sample_rate, channels, size)
-            values = [
-                complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
-                for i, x in enumerate(signal)
-            ]
-            spectrum = _fft(values)
-            for index in range(1, size // 2):
-                frequency = index * effective_rate / size
-                magnitude = abs(spectrum[index])
-                power = magnitude * magnitude
-                if 35 <= frequency < 160:
-                    band_power[0] += power
-                elif frequency < 1000:
-                    band_power[1] += power
-                elif frequency < 4000:
-                    band_power[2] += power
-                elif frequency <= 8000:
-                    band_power[3] += power
-        total_power = sum(band_power)
-        shares = [value / total_power if total_power > 1e-12 else 0.0 for value in band_power]
-        first_bucket = segment_start // max(1, sample_rate // 100)
-        last_bucket = min(len(envelope), math.ceil(segment_end / max(1, sample_rate // 100)))
-        local = envelope[first_bucket:last_bucket]
-        changes = [max(0.0, local[i] - local[i - 1]) for i in range(1, len(local))]
-        baseline = sum(changes) / len(changes) if changes else 0.0
-        active_ratio = (
-            sum(1 for value in changes if value > baseline * 2.5 and value > 1e-5) / len(changes)
-            if changes else 0.0
-        )
-        profiles.append({
-            "start_seconds": round(segment_start / sample_rate, 2),
-            "end_seconds": round(segment_end / sample_rate, 2),
-            "bass_share": round(shares[0], 4),
-            "body_share": round(shares[1], 4),
-            "presence_share": round(shares[2], 4),
-            "air_share": round(shares[3], 4),
-            "rhythmic_activity": round(active_ratio, 4),
-        })
+    frames_per_bucket = max(1, sample_rate // 100)
+    with path.open("rb") as source:
+        for segment_start in range(0, total_frames, window_frames):
+            segment_end = min(total_frames, segment_start + window_frames)
+            band_power = [0.0, 0.0, 0.0, 0.0]
+            for start in range(segment_start, segment_end, sample_rate):
+                signal = _mono_window(source, start, sample_rate, channels, size)
+                spectrum = _windowed_spectrum(signal)
+                for index in range(1, size // 2):
+                    frequency = index * effective_rate / size
+                    magnitude = abs(spectrum[index])
+                    power = magnitude * magnitude
+                    if 35 <= frequency < 160: band_power[0] += power
+                    elif frequency < 1000: band_power[1] += power
+                    elif frequency < 4000: band_power[2] += power
+                    elif frequency <= 8000: band_power[3] += power
+            total_power = sum(band_power)
+            shares = [value / total_power if total_power > 1e-12 else 0.0 for value in band_power]
+            first_bucket = segment_start // frames_per_bucket
+            last_bucket = min(len(envelope), math.ceil(segment_end / frames_per_bucket))
+            local = envelope[first_bucket:last_bucket]
+            changes = [max(0.0, local[i] - local[i - 1]) for i in range(1, len(local))]
+            baseline = sum(changes) / len(changes) if changes else 0.0
+            active_ratio = (sum(1 for value in changes if value > baseline * 2.5 and value > 1e-5) / len(changes) if changes else 0.0)
+            profiles.append({
+                "start_seconds": round(segment_start / sample_rate, 2),
+                "end_seconds": round(segment_end / sample_rate, 2),
+                "bass_share": round(shares[0], 4),
+                "body_share": round(shares[1], 4),
+                "presence_share": round(shares[2], 4),
+                "air_share": round(shares[3], 4),
+                "rhythmic_activity": round(active_ratio, 4),
+            })
     return profiles
 
 
 def _harmonic_fingerprint_timeline(path, sample_rate, channels, total_frames):
     """Create coarse, normalized chroma fingerprints for five-second passages."""
     window_frames = sample_rate * 5
-    size = 2048
+    size = FFT_SIZE
     step = max(1, sample_rate // 11025)
     effective_rate = sample_rate / step
     timeline = []
-    for segment_start in range(0, total_frames, window_frames):
-        segment_end = min(total_frames, segment_start + window_frames)
-        chroma = [0.0] * 12
-        for start in range(segment_start, segment_end, sample_rate * 2):
-            signal = _mono_window(path, start, sample_rate, channels, size)
-            values = [
-                complex(x * (0.5 - 0.5 * math.cos(2 * math.pi * i / (size - 1))), 0)
-                for i, x in enumerate(signal)
-            ]
-            spectrum = _fft(values)
-            for index in range(1, size // 2):
-                frequency = index * effective_rate / size
-                if 55 <= frequency <= 2000:
-                    midi = round(69 + 12 * math.log2(frequency / 440.0))
-                    chroma[midi % 12] += abs(spectrum[index])
-        total = sum(chroma)
-        normalized = [round(value / total, 5) if total > 1e-12 else 0.0 for value in chroma]
-        timeline.append({
-            "start_seconds": round(segment_start / sample_rate, 2),
-            "end_seconds": round(segment_end / sample_rate, 2),
-            "chroma": normalized,
-        })
+    with path.open("rb") as source:
+        for segment_start in range(0, total_frames, window_frames):
+            segment_end = min(total_frames, segment_start + window_frames)
+            chroma = [0.0] * 12
+            for start in range(segment_start, segment_end, sample_rate * 2):
+                signal = _mono_window(source, start, sample_rate, channels, size)
+                spectrum = _windowed_spectrum(signal)
+                for index in range(1, size // 2):
+                    frequency = index * effective_rate / size
+                    if 55 <= frequency <= 2000:
+                        midi = round(69 + 12 * math.log2(frequency / 440.0))
+                        chroma[midi % 12] += abs(spectrum[index])
+            total = sum(chroma)
+            normalized = [round(value / total, 5) if total > 1e-12 else 0.0 for value in chroma]
+            timeline.append({"start_seconds": round(segment_start / sample_rate, 2),
+                             "end_seconds": round(segment_end / sample_rate, 2), "chroma": normalized})
     return timeline
 
 
