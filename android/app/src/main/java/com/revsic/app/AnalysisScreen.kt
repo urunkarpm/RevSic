@@ -209,18 +209,24 @@ fun AnalysisScreen(
                     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
-                            Text("Start with a track", style = MaterialTheme.typography.labelMedium,
+                            Text("NEW ANALYSIS", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                            Text("Analyse a track", style = MaterialTheme.typography.titleLarge)
+                            Text("Analyse a track", style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.SemiBold)
                         }
                     }
+                    Text(
+                        "Explore pulse, energy and tonal character in your mix.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     PianoAccent()
                     if (selectedName != null) {
                         Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
                             color = MaterialTheme.colorScheme.surface) {
-                            Row(modifier = Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+                            Row(modifier = Modifier.padding(horizontal = RevSicGrid.x2, vertical = RevSicGrid.x1),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                horizontalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                                 Text("♪", color = MaterialTheme.colorScheme.primary,
                                     style = MaterialTheme.typography.titleLarge)
                                 Text(selectedName.orEmpty(), modifier = Modifier.weight(1f),
@@ -243,7 +249,7 @@ fun AnalysisScreen(
                     }
                     Button(onClick = { UiSoundEffects.play(context, UiSound.TAP); selectedUri?.let(viewModel::analyze) },
                         enabled = canStartAnalysis,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        modifier = Modifier.fillMaxWidth().height(56.dp),
                         shape = RoundedCornerShape(16.dp)) {
                         Text(if (state.isUploading) "Preparing analysis…" else "Analyse track")
                     }
@@ -402,7 +408,7 @@ private fun RevSicNavigationItem(
         ) {
             Text(
                 text = label,
-                modifier = Modifier.padding(start = 9.dp),
+                modifier = Modifier.padding(start = RevSicGrid.x1),
                 color = RevSicColors.carbon,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -436,7 +442,7 @@ private fun SettingsScreen(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
             Text("Settings", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Text(
                 "Make RevSic work the way you listen.",
@@ -480,7 +486,7 @@ private fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                     Text("Interface sounds", style = MaterialTheme.typography.titleSmall)
                     Text(
                         "Subtle tones for taps and analysis outcomes.",
@@ -576,7 +582,7 @@ private fun SettingsScreen(
 
         Text(
             "More playback and analysis controls will appear here when they can be applied consistently across every supported audio format.",
-            modifier = Modifier.padding(horizontal = 4.dp),
+            modifier = Modifier.padding(horizontal = RevSicGrid.x1),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -598,7 +604,7 @@ private fun SettingsGroup(
             modifier = Modifier.fillMaxWidth().padding(RevSicGrid.x2),
             verticalArrangement = Arrangement.spacedBy(RevSicGrid.x2),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(RevSicGrid.x1)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.labelMedium,
@@ -738,7 +744,7 @@ private fun HistoryItem(job: AnalysisJob, onOpen: () -> Unit, onDelete: () -> Un
                 Surface(shape = CircleShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                     Text(
                         job.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = RevSicGrid.x1, vertical = RevSicGrid.x1),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
