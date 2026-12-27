@@ -93,24 +93,49 @@ def main() -> int:
             f"Unexpected DeFormer stem set; missing={missing}, unexpected={unexpected}"
         )
 
-    outputs: dict[str, np.ndarray] = {}
-    validated_tensors = {}
+    # Validate every requested output before writing any file. Keep only one
+    # temporary CPU array at a time; retaining twelve full-track NumPy copies
+    # alongside the model tensors can multiply peak memory on long recordings.
+    expected_shape = tuple(source.shape)
     for name in requested:
         tensor = separated[name]
-        array = tensor.detach().float().cpu().numpy()
-        if array.shape != tuple(source.shape):
-            raise RuntimeError(f"{name} output shape {array.shape} does not match input {tuple(source.shape)}")
-        if not np.isfinite(array).all():
+        if tuple(tensor.shape) != expected_shape:
+            raise RuntimeError(
+                f"{name} output shape {tuple(tensor.shape)} does not match input {expected_shape}"
+            )
+        if not torch.isfinite(tensor).all():
             raise RuntimeError(f"{name} contains non-finite output samples")
-        outputs[name] = array
-        validated_tensors[name] = tensor
 
-    # Write only after every requested stem has passed validation, avoiding a
-    # directory containing a misleading partial set when one output is invalid.
-    for name, tensor in validated_tensors.items():
-        write_audio(args.output / f"{name}.wav", tensor, sample_rate, subtype="PCM_24")
+    mixture = source.detach().float().cpu().numpy()
+    summed = np.zeros(expected_shape, dtype=np.float64)
+    peaks: dict[str, float] = {}
+    for name in requested:
+        # Convert one stem at a time, then release its temporary array.
+        array = separated[name].detach().float().cpu().numpy()
+        peaks[name] = float(np.max(np.abs(array)))
+        summed += array
 
-    report = measure_outputs(source.numpy(), outputs, sample_rate)
+    mixture64 = mixture.astype(np.float64, copy=False)
+    residual = float(
+        np.linalg.norm(mixture64 - summed)
+        / max(float(np.linalg.norm(mixture64)), 1e-12)
+    )
+    report = {
+        "sample_rate_hz": int(sample_rate),
+        "duration_seconds": round(mixture.shape[1] / int(sample_rate), 6),
+        "channels": int(mixture.shape[0]),
+        "stem_count": len(requested),
+        "stem_names": list(requested),
+        "stem_peak_linear": peaks,
+        "stem_peaks_over_unity": [name for name, peak in peaks.items() if peak > 1.0],
+        "mixture_reconstruction_residual_ratio": residual if np.isfinite(residual) else None,
+        "residual_scope": "requested_stems_only",
+    }
+
+    # Write only after every requested stem has passed shape and finite checks.
+    for name in requested:
+        write_audio(args.output / f"{name}.wav", separated[name], sample_rate, subtype="PCM_24")
+
     elapsed = finished - started
     duration = report["duration_seconds"]
     peak_rss_raw = None
