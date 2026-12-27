@@ -11,8 +11,6 @@ from pathlib import Path
 
 import numpy as np
 
-from metrics import measure_outputs
-
 SLOT_NAMES = (
     "drums", "bass", "vocals", "piano", "ac_guitar", "e_guitar",
     "wind", "pitched_perc", "keys", "sitar", "sfx", "strings",
